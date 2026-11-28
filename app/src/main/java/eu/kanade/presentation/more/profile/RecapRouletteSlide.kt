@@ -297,7 +297,7 @@ internal fun RecapRouletteSlide(data: MochikuRecapData) {
             PptxBuildIn(index = 0, stepDelayMs = 80) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = "MOST REVISITED THIS MONTH",
+                        text = "MOST REVISITED THIS ${data.periodNoun.uppercase()}",
                         fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
@@ -325,7 +325,7 @@ internal fun RecapRouletteSlide(data: MochikuRecapData) {
         } else if (hero == null) {
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "Read a series this month to crown your top pick.",
+                text = "Read a series this ${data.periodNoun} to crown your top pick.",
                 fontSize = 14.sp,
                 color = colorScheme.onBackground.copy(alpha = 0.65f),
             )

@@ -35,7 +35,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,6 +54,7 @@ import eu.kanade.presentation.more.profile.MochikuProfileStore
 import eu.kanade.presentation.more.profile.MochikuRecapData
 import eu.kanade.presentation.more.profile.MochikuRecapDataEngine
 import eu.kanade.presentation.more.profile.MochikuStoryRecapDialog
+import eu.kanade.presentation.more.profile.RecapRangeMode
 import tachiyomi.domain.history.model.StampState
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
@@ -84,7 +84,7 @@ fun MochikuRecapSection(
     val cardNumber = remember { MochikuProfileStore.getCardNumber(context) }
     val joinedDate = remember { MochikuProfileStore.getJoinedDate(context) }
 
-    var rangeMode by remember { mutableStateOf("Month") }
+    var rangeMode by remember { mutableStateOf(RecapRangeMode.MONTH) }
     var showEditProfileDialog by remember { mutableStateOf(false) }
     var showReceiptDialog by remember { mutableStateOf(false) }
     var showStoryDialog by remember { mutableStateOf(false) }
@@ -99,17 +99,20 @@ fun MochikuRecapSection(
     }
     // KMK <--
 
-    // Load real reading history for current month
-    val recapData by produceState<MochikuRecapData?>(initialValue = null) {
-        value = MochikuRecapDataEngine.loadCurrentMonthRecap()
+    // Load real reading history for the active Month / Year period
+    var recapData by remember { mutableStateOf<MochikuRecapData?>(null) }
+    LaunchedEffect(rangeMode) {
+        recapData = MochikuRecapDataEngine.loadRecap(rangeMode)
     }
     val effectiveChapters = recapData?.monthChaptersRead ?: totalChaptersRead
     val effectiveDuration = recapData?.monthDurationFormatted ?: readDuration
     val effectiveLibrary = recapData?.libraryCount ?: libraryCount
+    val isYearMode = rangeMode == RecapRangeMode.YEAR
 
     // KMK -->
     val shareData = remember(
         recapData,
+        rangeMode,
         username,
         photoPath,
         cardNumber,
@@ -123,8 +126,8 @@ fun MochikuRecapSection(
         val monthName = recapData?.monthName ?: now.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
         val year = recapData?.year ?: now.year
         RecapShareData(
-            monthLabel = "$monthName $year",
-            yearMonthCode = String.format(Locale.US, "%d-%02d", year, now.monthValue),
+            monthLabel = if (isYearMode) "$year Annual" else "$monthName $year",
+            yearMonthCode = if (isYearMode) year.toString() else String.format(Locale.US, "%d-%02d", year, now.monthValue),
             username = username,
             photoPath = photoPath,
             cardNumber = cardNumber,
@@ -147,11 +150,12 @@ fun MochikuRecapSection(
                 )
             }.orEmpty(),
             unlockedStamps = passportStamps.filter { it.isUnlocked },
+            isYear = isYearMode,
         )
     }
     // KMK <--
 
-    val minChaptersRequired = 10
+    val minChaptersRequired = if (isYearMode) 100 else 10
     val unlockProgress = (effectiveChapters.toFloat() / minChaptersRequired).coerceIn(0f, 1f)
     val isUnlocked = effectiveChapters >= minChaptersRequired
 
@@ -195,7 +199,7 @@ fun MochikuRecapSection(
                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(50))
                     .padding(2.dp),
             ) {
-                listOf("Month", "Year").forEach { mode ->
+                listOf(RecapRangeMode.MONTH to "Month", RecapRangeMode.YEAR to "Year").forEach { (mode, label) ->
                     val selected = rangeMode == mode
                     Box(
                         modifier = Modifier
@@ -205,7 +209,7 @@ fun MochikuRecapSection(
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                     ) {
                         Text(
-                            text = mode,
+                            text = label,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -251,17 +255,18 @@ fun MochikuRecapSection(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (rangeMode == "Month") "Monthly Rewind Verification" else "Annual Rewind Verification",
+                            text = if (!isYearMode) "Monthly Rewind Verification" else "Annual Rewind Verification",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Spacer(modifier = Modifier.height(2.dp))
+                        val periodNoun = if (isYearMode) "year" else "month"
                         Text(
                             text = if (isUnlocked) {
                                 "Requirements met! Tap the card above to scan barcode, or launch recap below."
                             } else {
-                                "Read at least $minChaptersRequired chapters this month to unlock full story ($effectiveChapters / $minChaptersRequired completed)."
+                                "Read at least $minChaptersRequired chapters this $periodNoun to unlock full story ($effectiveChapters / $minChaptersRequired completed)."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -356,6 +361,11 @@ fun MochikuRecapSection(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                val hourlyBuckets = recapData?.hourlyBuckets ?: remember { List(24) { 0L } }
+                val peakHours = recapData?.hourlyPeakHours ?: emptySet()
+                val peakLabel = recapData?.hourlyPeakRangeLabel
+                val maxHourWeight = hourlyBuckets.maxOrNull()?.coerceAtLeast(1L) ?: 1L
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -368,7 +378,7 @@ fun MochikuRecapSection(
                         fontSize = 13.sp,
                     )
                     Text(
-                        text = "Peak: 22:00 - 01:00",
+                        text = peakLabel?.let { "Peak: $it" } ?: "No reading activity yet",
                         fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -383,16 +393,17 @@ fun MochikuRecapSection(
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.Bottom,
                 ) {
-                    val sampleHours = listOf(
-                        10, 8, 4, 2, 0, 0, 2, 8, 14, 18, 12, 10,
-                        15, 20, 25, 30, 22, 18, 25, 35, 45, 60, 80, 55,
-                    )
-                    sampleHours.forEachIndexed { hr, value ->
-                        val isPeak = hr == 22 || hr == 23 || hr == 0
+                    hourlyBuckets.forEachIndexed { hr, value ->
+                        val isPeak = hr in peakHours
+                        val barHeight = if (value <= 0L) {
+                            2.dp
+                        } else {
+                            (4f + 40f * (value.toFloat() / maxHourWeight.toFloat())).dp
+                        }
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height((value * 0.45).dp)
+                                .height(barHeight)
                                 .clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp))
                                 .background(if (isPeak) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest),
                         )
@@ -439,6 +450,7 @@ fun MochikuRecapSection(
                 topAuthorList = shareData.topAuthorList,
                 chaptersRead = effectiveChapters,
                 durationFormatted = effectiveDuration,
+                isYearMode = isYearMode,
                 modifier = Modifier.fillMaxWidth(0.92f),
             ) {
                 Spacer(modifier = Modifier.height(4.dp))
@@ -512,6 +524,7 @@ fun MochikuRecapSection(
             // KMK -->
             recentStamps = passportStamps,
             startWithCardVerify = startWithCardVerify,
+            rangeMode = rangeMode,
             // KMK <--
         )
     }

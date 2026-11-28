@@ -16,6 +16,18 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 private const val MAX_RECAP_ENTRIES = 10
+private const val HOURS_IN_DAY = 24
+
+enum class RecapRangeMode {
+    MONTH,
+    YEAR,
+}
+
+internal data class HourlyTempoResult(
+    val buckets: List<Long>,
+    val peakHours: Set<Int>,
+    val peakRangeLabel: String?,
+)
 
 internal fun formatDurationMs(durationMs: Long, showSubMinuteLabel: Boolean = false): String {
     val safeMs = durationMs.coerceAtLeast(0L)
@@ -74,7 +86,81 @@ data class MochikuRecapData(
     val secondWeekdayMinutes: Long,
     val percentMoreThanSecondDay: Int?,
     val hasReadThisMonth: Boolean,
-)
+    val rangeMode: RecapRangeMode = RecapRangeMode.MONTH,
+    val hourlyBuckets: List<Long> = List(HOURS_IN_DAY) { 0L },
+    val hourlyPeakHours: Set<Int> = emptySet(),
+    val hourlyPeakRangeLabel: String? = null,
+) {
+    val isYearMode: Boolean
+        get() = rangeMode == RecapRangeMode.YEAR
+
+    val periodDisplayTitle: String
+        get() = if (isYearMode) year.toString() else monthName
+
+    val periodNoun: String
+        get() = if (isYearMode) "year" else "month"
+}
+
+/** Computes 24-hour reading distribution and the highest-activity wrapping window from history entries. */
+internal fun computeHourlyTempo(
+    entries: List<MonthlyHistoryEntry>,
+    zoneId: ZoneId = ZoneId.systemDefault(),
+): HourlyTempoResult {
+    val hourlyDurationMs = LongArray(HOURS_IN_DAY)
+    val hourlyCounts = LongArray(HOURS_IN_DAY)
+    for (entry in entries) {
+        if (entry.readAtMs <= 0L) continue
+        val hour = Instant.ofEpochMilli(entry.readAtMs).atZone(zoneId).hour.coerceIn(0, HOURS_IN_DAY - 1)
+        hourlyDurationMs[hour] += entry.readDurationMs.coerceAtLeast(0L)
+        hourlyCounts[hour] += 1L
+    }
+
+    val weights = if (hourlyDurationMs.any { it > 0L }) {
+        hourlyDurationMs.toList()
+    } else {
+        hourlyCounts.toList()
+    }
+    if (weights.all { it <= 0L }) {
+        return HourlyTempoResult(
+            buckets = weights,
+            peakHours = emptySet(),
+            peakRangeLabel = null,
+        )
+    }
+
+    var bestStart = 0
+    var bestWindowSum = -1L
+    var bestStartWeight = -1L
+    var bestWindowMax = -1L
+    for (start in 0 until HOURS_IN_DAY) {
+        val w0 = weights[start]
+        val w1 = weights[(start + 1) % HOURS_IN_DAY]
+        val w2 = weights[(start + 2) % HOURS_IN_DAY]
+        val sum = w0 + w1 + w2
+        val winMax = maxOf(w0, w1, w2)
+        val isBetter = sum > bestWindowSum ||
+            (sum == bestWindowSum && w0 > bestStartWeight) ||
+            (sum == bestWindowSum && w0 == bestStartWeight && winMax > bestWindowMax)
+        if (isBetter) {
+            bestStart = start
+            bestWindowSum = sum
+            bestStartWeight = w0
+            bestWindowMax = winMax
+        }
+    }
+
+    val activeOffsets = (0..2).filter { offset -> weights[(bestStart + offset) % HOURS_IN_DAY] > 0L }
+    val labelStart = (bestStart + activeOffsets.first()) % HOURS_IN_DAY
+    val labelEnd = (bestStart + activeOffsets.last() + 1) % HOURS_IN_DAY
+    val peakHours = activeOffsets.map { (bestStart + it) % HOURS_IN_DAY }.toSet()
+    val peakRangeLabel = String.format(Locale.US, "%02d:00 - %02d:00", labelStart, labelEnd)
+
+    return HourlyTempoResult(
+        buckets = weights,
+        peakHours = peakHours,
+        peakRangeLabel = peakRangeLabel,
+    )
+}
 
 /**
  * Pure aggregator for monthly recap statistics so domain/presentation math can be verified
@@ -95,17 +181,44 @@ internal fun computeMonthlyRecap(
             lastModified = entry.coverLastModified,
         )
     },
+): MochikuRecapData = computeRecapStats(
+    entries = monthEntries,
+    libraryMangaList = libraryMangaList,
+    allTimeDurationMs = allTimeDurationMs,
+    rangeMode = RecapRangeMode.MONTH,
+    now = now,
+    zoneId = zoneId,
+    coverProvider = coverProvider,
+)
+
+/** Pure aggregator for monthly or annual recap statistics including 24-hour reading tempo. */
+internal fun computeRecapStats(
+    entries: List<MonthlyHistoryEntry>,
+    libraryMangaList: List<LibraryManga>,
+    allTimeDurationMs: Long,
+    rangeMode: RecapRangeMode = RecapRangeMode.MONTH,
+    now: LocalDate = LocalDate.now(),
+    zoneId: ZoneId = ZoneId.systemDefault(),
+    coverProvider: (MonthlyHistoryEntry) -> MangaCover? = { entry ->
+        MangaCover(
+            mangaId = entry.mangaId,
+            sourceId = entry.sourceId,
+            isMangaFavorite = entry.isFavorite,
+            ogUrl = entry.thumbnailUrl,
+            lastModified = entry.coverLastModified,
+        )
+    },
 ): MochikuRecapData {
     val libraryCount = libraryMangaList.size
     val allTimeChaptersRead = libraryMangaList.sumOf { it.readCount }.toInt()
     val monthName = now.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
 
-    val monthDurationMs = monthEntries.sumOf { it.readDurationMs.coerceAtLeast(0L) }
-    val monthChaptersRead = monthEntries.size
+    val monthDurationMs = entries.sumOf { it.readDurationMs.coerceAtLeast(0L) }
+    val monthChaptersRead = entries.size
 
     val libraryMap = libraryMangaList.associateBy { it.id }
 
-    val mangaById = monthEntries.groupBy { it.mangaId }.map { (mangaId, histories) ->
+    val mangaById = entries.groupBy { it.mangaId }.map { (mangaId, histories) ->
         val first = histories.first()
         val libManga = libraryMap[mangaId]
         MochikuMangaStat(
@@ -148,16 +261,16 @@ internal fun computeMonthlyRecap(
 
     val topAuthorEntry = topAuthorList.firstOrNull()
 
-    val weekdayBuckets = monthEntries
+    val weekdayBuckets = entries
         .filter { it.readAtMs > 0L }
         .groupBy { entry ->
             Instant.ofEpochMilli(entry.readAtMs).atZone(zoneId).dayOfWeek
         }
-        .map { (dayOfWeek, entries) ->
+        .map { (dayOfWeek, dayEntries) ->
             Triple(
                 dayOfWeek,
-                entries.sumOf { it.readDurationMs.coerceAtLeast(0L) },
-                entries.size,
+                dayEntries.sumOf { it.readDurationMs.coerceAtLeast(0L) },
+                dayEntries.size,
             )
         }
         .sortedWith(
@@ -176,6 +289,8 @@ internal fun computeMonthlyRecap(
     } else {
         null
     }
+
+    val hourlyTempo = computeHourlyTempo(entries = entries, zoneId = zoneId)
 
     return MochikuRecapData(
         monthName = monthName,
@@ -197,31 +312,48 @@ internal fun computeMonthlyRecap(
         secondWeekdayMinutes = secondDayDurationMs / 60_000L,
         percentMoreThanSecondDay = percentMoreThanSecondDay,
         hasReadThisMonth = topMangaList.isNotEmpty(),
+        rangeMode = rangeMode,
+        hourlyBuckets = hourlyTempo.buckets,
+        hourlyPeakHours = hourlyTempo.peakHours,
+        hourlyPeakRangeLabel = hourlyTempo.peakRangeLabel,
     )
 }
 
 object MochikuRecapDataEngine {
 
-    suspend fun loadCurrentMonthRecap(): MochikuRecapData {
+    suspend fun loadCurrentMonthRecap(): MochikuRecapData = loadRecap(RecapRangeMode.MONTH)
+
+    suspend fun loadRecap(rangeMode: RecapRangeMode = RecapRangeMode.MONTH): MochikuRecapData {
         val historyRepo = Injekt.get<HistoryRepository>()
         val getLibraryManga = Injekt.get<GetLibraryManga>()
         val getTotalReadDuration = Injekt.get<GetTotalReadDuration>()
 
         val zoneId = ZoneId.systemDefault()
         val now = LocalDate.now(zoneId)
-        val monthStartMs = now.withDayOfMonth(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
-        val nextMonthStartMs = now.withDayOfMonth(1).plusMonths(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
+        val (rangeStartMs, rangeEndMs) = when (rangeMode) {
+            RecapRangeMode.MONTH -> {
+                val start = now.withDayOfMonth(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
+                val end = now.withDayOfMonth(1).plusMonths(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
+                start to end
+            }
+            RecapRangeMode.YEAR -> {
+                val start = now.withDayOfYear(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
+                val end = now.withDayOfYear(1).plusYears(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
+                start to end
+            }
+        }
 
         val allTimeDurationMs = runCatching { getTotalReadDuration.await() }.getOrDefault(0L)
         val libraryMangaList = runCatching { getLibraryManga.await() }.getOrDefault(emptyList())
-        val monthEntries = runCatching {
-            historyRepo.getHistoryInRange(monthStartMs, nextMonthStartMs)
+        val periodEntries = runCatching {
+            historyRepo.getHistoryInRange(rangeStartMs, rangeEndMs)
         }.getOrDefault(emptyList())
 
-        return computeMonthlyRecap(
-            monthEntries = monthEntries,
+        return computeRecapStats(
+            entries = periodEntries,
             libraryMangaList = libraryMangaList,
             allTimeDurationMs = allTimeDurationMs,
+            rangeMode = rangeMode,
             now = now,
             zoneId = zoneId,
         )

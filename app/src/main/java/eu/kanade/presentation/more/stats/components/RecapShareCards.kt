@@ -75,6 +75,7 @@ data class RecapShareData(
     val topMangaList: List<RecapShareMangaRow>,
     val topAuthorList: List<RecapShareAuthorRow> = emptyList(),
     val unlockedStamps: List<StampState> = emptyList(),
+    val isYear: Boolean = false,
 )
 
 private fun RecapShareData.sanitized(hideDetails: Boolean): RecapShareData {
@@ -110,6 +111,7 @@ fun ReceiptShareCard(
             topAuthorList = effective.topAuthorList,
             chaptersRead = effective.chaptersRead,
             durationFormatted = effective.durationFormatted,
+            isYearMode = effective.isYear,
             modifier = Modifier.fillMaxWidth(0.92f),
         )
     }
@@ -417,6 +419,7 @@ internal fun MochikuThermalReceiptPaper(
     durationFormatted: String,
     modifier: Modifier = Modifier,
     topAuthorList: List<RecapShareAuthorRow> = emptyList(),
+    isYearMode: Boolean = false,
     footerContent: @Composable ColumnScope.() -> Unit = {},
 ) {
     Box(
@@ -510,7 +513,7 @@ internal fun MochikuThermalReceiptPaper(
                 }
             } else {
                 Text(
-                    text = "No reading history recorded this month.",
+                    text = "No reading history recorded this ${if (isYearMode) "year" else "month"}.",
                     fontFamily = FontFamily.Monospace,
                     fontSize = 11.sp,
                     color = Color(0xFF666666),

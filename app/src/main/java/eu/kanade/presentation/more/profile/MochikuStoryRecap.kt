@@ -104,10 +104,11 @@ fun MochikuStoryRecapDialog(
     onDismissRequest: () -> Unit,
     recentStamps: List<StampState> = emptyList(),
     startWithCardVerify: Boolean = false,
+    rangeMode: RecapRangeMode = RecapRangeMode.MONTH,
 ) {
-    // Query monthly reading history from Komikku's SQLite database
-    val recapData by produceState<MochikuRecapData?>(initialValue = null) {
-        value = MochikuRecapDataEngine.loadCurrentMonthRecap()
+    // Query reading history from Komikku's SQLite database for the requested Month or Year range
+    val recapData by produceState<MochikuRecapData?>(initialValue = null, rangeMode) {
+        value = MochikuRecapDataEngine.loadRecap(rangeMode)
     }
 
     var isCardVerified by remember(startWithCardVerify) { mutableStateOf(!startWithCardVerify) }
@@ -188,8 +189,8 @@ fun MochikuStoryRecapDialog(
                         "MOCHIKU"
                     } else {
                         when (currentSlide) {
-                            1 -> data.monthName.uppercase(Locale.ENGLISH)
-                            2 -> (data.favoriteWeekday ?: data.monthName).uppercase(Locale.ENGLISH)
+                            1 -> data.periodDisplayTitle.uppercase(Locale.ENGLISH)
+                            2 -> (data.favoriteWeekday ?: data.periodDisplayTitle).uppercase(Locale.ENGLISH)
                             else -> "MOCHIKU"
                         }
                     }
@@ -397,8 +398,13 @@ fun MochikuStoryRecapDialog(
                                                 )
                                             }
                                         }
+                                        val headerPeriod = if (loadedData.isYearMode) {
+                                            "${loadedData.year} Annual"
+                                        } else {
+                                            "${loadedData.monthName} ${loadedData.year}"
+                                        }
                                         Text(
-                                            text = "Mochiku Recap · ${loadedData.monthName} ${loadedData.year}",
+                                            text = "Mochiku Recap · $headerPeriod",
                                             fontSize = 12.sp,
                                             fontFamily = FontFamily.Monospace,
                                             fontWeight = FontWeight.Bold,
@@ -450,7 +456,11 @@ fun MochikuStoryRecapDialog(
                                             joinedDate,
                                             loadedData.allTimeDurationMs,
                                         )
-                                        1 -> SlideMonthProgress(loadedData.monthName, loadedData.monthChaptersRead)
+                                        1 -> SlideMonthProgress(
+                                            periodTitle = loadedData.periodDisplayTitle,
+                                            isYearMode = loadedData.isYearMode,
+                                            chaptersRead = loadedData.monthChaptersRead,
+                                        )
                                         2 -> SlideFavoriteWeekday(loadedData)
                                         3 -> RecapRouletteSlide(loadedData)
                                         4 -> RecapCoverGridSlide(loadedData)
@@ -465,7 +475,7 @@ fun MochikuStoryRecapDialog(
                                             username = username,
                                             cardNumber = cardNumber,
                                             joinedDate = joinedDate,
-                                            monthName = loadedData.monthName,
+                                            periodTitle = loadedData.periodDisplayTitle,
                                             photoPath = photoPath,
                                             recentStamps = recentStamps,
                                             onFinish = onDismissRequest,
@@ -898,13 +908,18 @@ private fun SlideJourney(
     }
 }
 
-/** Slide 2: Month Pace (Real calendar month progress with animated 2-decimal count-up) */
+/** Slide 2: Month or Year Pace (Real calendar progress with animated 2-decimal count-up) */
 @Composable
-private fun SlideMonthProgress(monthName: String, monthChaptersRead: Int) {
+private fun SlideMonthProgress(
+    periodTitle: String,
+    isYearMode: Boolean,
+    chaptersRead: Int,
+) {
     val today = remember { LocalDate.now() }
-    val dayOfMonth = today.dayOfMonth
-    val daysInMonth = today.lengthOfMonth().coerceAtLeast(1)
-    val targetProgress = (dayOfMonth.toFloat() / daysInMonth.toFloat()).coerceIn(0f, 1f)
+    val currentDay = if (isYearMode) today.dayOfYear else today.dayOfMonth
+    val totalDays = (if (isYearMode) today.lengthOfYear() else today.lengthOfMonth()).coerceAtLeast(1)
+    val periodNoun = if (isYearMode) "year" else "month"
+    val targetProgress = (currentDay.toFloat() / totalDays.toFloat()).coerceIn(0f, 1f)
     val targetPercentage = targetProgress * 100f
 
     val animatedPercent = remember { Animatable(0f) }
@@ -933,7 +948,7 @@ private fun SlideMonthProgress(monthName: String, monthChaptersRead: Int) {
     ) {
         PptxBuildIn(index = 0) {
             Text(
-                text = "$monthName is",
+                text = "$periodTitle is",
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f),
@@ -980,10 +995,10 @@ private fun SlideMonthProgress(monthName: String, monthChaptersRead: Int) {
 
         PptxBuildIn(index = 4) {
             Text(
-                text = if (monthChaptersRead > 0) {
-                    "Day $dayOfMonth of $daysInMonth · $monthChaptersRead chapters read this month"
+                text = if (chaptersRead > 0) {
+                    "Day $currentDay of $totalDays · $chaptersRead chapters read this $periodNoun"
                 } else {
-                    "Day $dayOfMonth of $daysInMonth · 0 chapters read so far"
+                    "Day $currentDay of $totalDays · 0 chapters read so far"
                 },
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -1082,7 +1097,7 @@ private fun SlideFavoriteWeekday(data: MochikuRecapData) {
                     }
                 } else {
                     Text(
-                        text = "your top reading day this ${data.monthName}",
+                        text = "your top reading day this ${data.periodDisplayTitle}",
                         fontSize = 14.sp,
                         fontFamily = FontFamily.Monospace,
                         color = colorScheme.onBackground.copy(alpha = 0.65f),
@@ -1117,7 +1132,7 @@ private fun SlideMilestoneChapters(data: MochikuRecapData) {
 
         PptxBuildIn(index = 1) {
             Text(
-                text = if (chapters > 0) "Your reading feat this month!!!" else "Ready for your next chapter!",
+                text = if (chapters > 0) "Your reading feat this ${data.periodNoun}!!!" else "Ready for your next chapter!",
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f),
@@ -1159,7 +1174,7 @@ private fun SlideConclusion(
     username: String,
     cardNumber: String,
     joinedDate: String,
-    monthName: String,
+    periodTitle: String,
     photoPath: String?,
     recentStamps: List<StampState> = emptyList(),
     onFinish: () -> Unit,
@@ -1243,7 +1258,7 @@ private fun SlideConclusion(
 
         PptxBuildIn(index = 2) {
             Text(
-                text = "That's your $monthName recap!",
+                text = "That's your $periodTitle recap!",
                 fontSize = 28.sp,
                 lineHeight = 34.sp,
                 fontWeight = FontWeight.ExtraBold,

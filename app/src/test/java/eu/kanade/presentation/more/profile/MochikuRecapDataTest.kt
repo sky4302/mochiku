@@ -186,4 +186,58 @@ class MochikuRecapDataTest {
         rouletteSlots shouldHaveSize 12
         rouletteSlots.all { it.mangaId == 9L } shouldBe true
     }
+
+    @Test
+    fun `year mode sets annual period metadata and aggregates multi-month entries`() {
+        val janMs = epochMs(2026, 1, 10, 14)
+        val novMs = epochMs(2026, 11, 20, 15)
+        val entries = listOf(
+            entry(1L, "Series A", "Author A", janMs, 30L),
+            entry(2L, "Series B", "Author B", novMs, 45L),
+        )
+
+        val recap = computeRecapStats(
+            entries = entries,
+            libraryMangaList = emptyList(),
+            allTimeDurationMs = 90L * 60_000L,
+            rangeMode = RecapRangeMode.YEAR,
+            now = LocalDate.of(2026, 11, 20),
+            zoneId = utc,
+            coverProvider = { null },
+        )
+
+        recap.isYearMode shouldBe true
+        recap.periodDisplayTitle shouldBe "2026"
+        recap.periodNoun shouldBe "year"
+        recap.monthChaptersRead shouldBe 2
+        recap.monthDurationFormatted shouldBe "1h 15m"
+    }
+
+    @Test
+    fun `hourly tempo detects midnight wrapping peak and falls back cleanly on zero durations`() {
+        val entries = listOf(
+            entry(1L, "Series A", null, epochMs(2026, 11, 14, 22), 20L),
+            entry(1L, "Series A", null, epochMs(2026, 11, 14, 23), 50L),
+            entry(1L, "Series A", null, epochMs(2026, 11, 15, 0), 30L),
+            entry(2L, "Series B", null, epochMs(2026, 11, 15, 9), 15L),
+        )
+        val tempo = computeHourlyTempo(entries, utc)
+        tempo.buckets shouldHaveSize 24
+        tempo.peakHours shouldBe setOf(22, 23, 0)
+        tempo.peakRangeLabel shouldBe "22:00 - 01:00"
+
+        val zeroDurationEntries = listOf(
+            entry(1L, "Series A", null, epochMs(2026, 11, 14, 14), 0L),
+            entry(1L, "Series A", null, epochMs(2026, 11, 14, 14) + 1000L, 0L),
+        )
+        val countFallbackTempo = computeHourlyTempo(zeroDurationEntries, utc)
+        countFallbackTempo.buckets[14] shouldBe 2L
+        countFallbackTempo.peakHours shouldBe setOf(14)
+        countFallbackTempo.peakRangeLabel shouldBe "14:00 - 15:00"
+
+        val emptyTempo = computeHourlyTempo(emptyList(), utc)
+        emptyTempo.buckets.all { it == 0L } shouldBe true
+        emptyTempo.peakHours shouldBe emptySet()
+        emptyTempo.peakRangeLabel shouldBe null
+    }
 }

@@ -293,7 +293,7 @@ internal fun RecapCoverGridSlide(data: MochikuRecapData) {
                     color = colorScheme.primary,
                 )
                 Text(
-                    text = "Your favorite manga this month · ${hero.durationFormatted}",
+                    text = "Your favorite manga this ${data.periodNoun} · ${hero.durationFormatted}",
                     fontSize = 12.sp,
                     fontFamily = FontFamily.Monospace,
                     color = colorScheme.onBackground.copy(alpha = 0.7f),

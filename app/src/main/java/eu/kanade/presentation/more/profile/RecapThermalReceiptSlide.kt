@@ -150,7 +150,7 @@ internal fun RecapThermalReceiptSlide(
                     color = ReceiptInkPrimary,
                 )
                 Text(
-                    text = "${data.monthName} recap · $username (#${cardNumber.takeLast(4)})",
+                    text = "${data.periodDisplayTitle} recap · $username (#${cardNumber.takeLast(4)})",
                     fontFamily = FontFamily.Monospace,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -274,7 +274,7 @@ internal fun RecapThermalReceiptSlide(
                     }
                 } else {
                     Text(
-                        text = "No reading history recorded this month.",
+                        text = "No reading history recorded this ${data.periodNoun}.",
                         fontSize = 10.5.sp,
                         fontFamily = FontFamily.Monospace,
                         color = ReceiptInkSecondary,
