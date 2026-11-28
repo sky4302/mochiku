@@ -1,9 +1,14 @@
 package eu.kanade.presentation.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -19,10 +24,18 @@ import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -32,13 +45,22 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 enum class GroupCardPosition {
     Single,
@@ -255,6 +277,118 @@ fun Modifier.mochikuGroupedCardContainer(
         }
 }
 
+private val TabHighlightLead = spring<Float>(dampingRatio = 0.82f, stiffness = 700f)
+private val TabHighlightTrail = spring<Float>(dampingRatio = 0.82f, stiffness = 320f)
+private val TabSlotGap = 4.dp
+
+/** Maps horizontal pointer coordinate [pointerX] inside a uniform-slot capsule row to a clamped float slot index. */
+internal fun computeCapsuleDragSlotFloat(
+    pointerX: Float,
+    rowWidthPx: Float,
+    tabCount: Int,
+    isRtl: Boolean = false,
+): Float? {
+    if (rowWidthPx <= 0f || tabCount <= 0) return null
+    val effectiveX = if (isRtl) rowWidthPx - pointerX else pointerX
+    val slotWidth = rowWidthPx / tabCount
+    return (effectiveX / slotWidth - 0.5f).coerceIn(0f, (tabCount - 1).toFloat())
+}
+
+/** Maps horizontal pointer coordinate [pointerX] inside a uniform-slot capsule row to the hovered tab index. */
+internal fun resolveCapsuleHoveredSlot(
+    pointerX: Float,
+    rowWidthPx: Float,
+    tabCount: Int,
+    isRtl: Boolean = false,
+): Int {
+    if (rowWidthPx <= 0f || tabCount <= 0) return 0
+    val effectiveX = if (isRtl) rowWidthPx - pointerX else pointerX
+    val slotWidth = rowWidthPx / tabCount
+    return (effectiveX / slotWidth).toInt().coerceIn(0, tabCount - 1)
+}
+
+/** Resolves a drag slot float back to a clamped discrete tab index for release commit and preview highlighting. */
+internal fun resolveCapsuleTabIndex(
+    dragSlotFloat: Float?,
+    tabCount: Int,
+): Int? {
+    if (dragSlotFloat == null || tabCount <= 0) return null
+    return dragSlotFloat.roundToInt().coerceIn(0, tabCount - 1)
+}
+
+@Composable
+private fun Modifier.capsuleTabHighlight(
+    selectedIndex: Int,
+    tabCount: Int,
+    dragIndex: Float?,
+    pillColor: Color,
+    dragRimColor: Color,
+): Modifier {
+    val safeInitial = if (selectedIndex in 0 until tabCount) selectedIndex.toFloat() else 0f
+    val start = remember { Animatable(safeInitial) }
+    val end = remember { Animatable(safeInitial) }
+    val shown = remember { Animatable(if (selectedIndex in 0 until tabCount) 1f else 0f) }
+
+    LaunchedEffect(selectedIndex, tabCount, dragIndex) {
+        if (dragIndex != null) {
+            val clamped = dragIndex.coerceIn(0f, (tabCount - 1).coerceAtLeast(0).toFloat())
+            shown.snapTo(1f)
+            start.snapTo(clamped)
+            end.snapTo(clamped)
+            return@LaunchedEffect
+        }
+        if (selectedIndex !in 0 until tabCount) {
+            shown.animateTo(0f, tween(180))
+            return@LaunchedEffect
+        }
+        val target = selectedIndex.toFloat()
+        if (shown.value == 0f) {
+            start.snapTo(target)
+            end.snapTo(target)
+        }
+        launch { shown.animateTo(1f, tween(180)) }
+        val movingRight = target > (start.value + end.value) / 2f
+        launch { start.animateTo(target, if (movingRight) TabHighlightTrail else TabHighlightLead) }
+        end.animateTo(target, if (movingRight) TabHighlightLead else TabHighlightTrail)
+    }
+
+    return drawBehind {
+        val alpha = shown.value
+        if (alpha <= 0f || tabCount <= 0) return@drawBehind
+        val gap = TabSlotGap.toPx()
+        val slotWidth = ((size.width - gap * (tabCount - 1)).coerceAtLeast(0f)) / tabCount
+        val step = slotWidth + gap
+        val lo = minOf(start.value, end.value)
+        val hi = maxOf(start.value, end.value)
+        val logicalLeft = lo * step
+        val logicalRight = hi * step + slotWidth
+        val (left, right) = if (layoutDirection == LayoutDirection.Rtl) {
+            (size.width - logicalRight) to (size.width - logicalLeft)
+        } else {
+            logicalLeft to logicalRight
+        }
+        val radius = CornerRadius(size.height / 2f)
+        val rectTopLeft = Offset(left, 0f)
+        val rectSize = Size((right - left).coerceAtLeast(0f), size.height)
+
+        drawRoundRect(
+            color = pillColor.copy(alpha = pillColor.alpha * alpha),
+            topLeft = rectTopLeft,
+            size = rectSize,
+            cornerRadius = radius,
+        )
+        if (dragIndex != null) {
+            drawRoundRect(
+                color = dragRimColor.copy(alpha = 0.28f * alpha),
+                topLeft = rectTopLeft,
+                size = rectSize,
+                cornerRadius = radius,
+                style = Stroke(width = 1.dp.toPx()),
+            )
+        }
+    }
+}
+
 /** Shared capsule segmented tab strip used in sheet dialogs and top-level tabbed views. */
 @Composable
 fun MochikuCapsuleTabRow(
@@ -264,7 +398,21 @@ fun MochikuCapsuleTabRow(
     modifier: Modifier = Modifier,
     badgeCounts: List<Int?>? = null,
 ) {
+    if (tabTitles.isEmpty()) return
+
     val colorScheme = MaterialTheme.colorScheme
+    val haptic = LocalHapticFeedback.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val tabCount = tabTitles.size
+    val currentSelectedIndex by rememberUpdatedState(selectedIndex)
+    val currentOnTabSelected by rememberUpdatedState(onTabSelected)
+
+    var rowWidthPx by remember { mutableFloatStateOf(0f) }
+    var dragSlotFloat by remember { mutableStateOf<Float?>(null) }
+    var lastHapticSlot by remember { mutableIntStateOf(selectedIndex) }
+    val activeDragSlot = resolveCapsuleTabIndex(dragSlotFloat, tabCount)
+    val visualSelectedIndex = activeDragSlot ?: selectedIndex
+
     Surface(
         modifier = modifier,
         shape = CircleShape,
@@ -274,27 +422,73 @@ fun MochikuCapsuleTabRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(4.dp)
+                .onSizeChanged { rowWidthPx = it.width.toFloat() }
+                .pointerInput(tabCount, isRtl) {
+                    if (tabCount <= 1) return@pointerInput
+                    fun updateSlideFromX(pointerX: Float, forceHaptic: Boolean = false) {
+                        val nextDrag = computeCapsuleDragSlotFloat(pointerX, rowWidthPx, tabCount, isRtl) ?: return
+                        dragSlotFloat = nextDrag
+                        val hoveredSlot = resolveCapsuleHoveredSlot(pointerX, rowWidthPx, tabCount, isRtl)
+                        if (forceHaptic || hoveredSlot != lastHapticSlot) {
+                            lastHapticSlot = hoveredSlot
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                    }
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset ->
+                            updateSlideFromX(offset.x, forceHaptic = true)
+                        },
+                        onHorizontalDrag = { change, _ ->
+                            change.consume()
+                            updateSlideFromX(change.position.x)
+                        },
+                        onDragEnd = {
+                            val target = resolveCapsuleTabIndex(dragSlotFloat, tabCount)
+                            dragSlotFloat = null
+                            if (target != null && target != currentSelectedIndex) {
+                                currentOnTabSelected(target)
+                            }
+                        },
+                        onDragCancel = {
+                            dragSlotFloat = null
+                        },
+                    )
+                }
+                .capsuleTabHighlight(
+                    selectedIndex = selectedIndex,
+                    tabCount = tabCount,
+                    dragIndex = dragSlotFloat,
+                    pillColor = colorScheme.primary,
+                    dragRimColor = colorScheme.onPrimary,
+                ),
+            horizontalArrangement = Arrangement.spacedBy(TabSlotGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             tabTitles.forEachIndexed { index, title ->
-                val selected = index == selectedIndex
-                val bg by animateColorAsState(
-                    targetValue = if (selected) colorScheme.primary else Color.Transparent,
-                    label = "capsuleTabBg",
-                )
+                val selected = index == visualSelectedIndex
                 val fg by animateColorAsState(
                     targetValue = if (selected) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
                     label = "capsuleTabFg",
+                )
+                val labelScale by animateFloatAsState(
+                    targetValue = if (selected && dragSlotFloat != null) 1.05f else 1f,
+                    animationSpec = spring(dampingRatio = 0.7f, stiffness = 600f),
+                    label = "capsuleTabScale",
                 )
                 val badge = badgeCounts?.getOrNull(index)
                 Row(
                     modifier = Modifier
                         .weight(1f)
                         .clip(CircleShape)
-                        .background(bg)
-                        .clickable { onTabSelected(index) }
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            currentOnTabSelected(index)
+                        }
+                        .graphicsLayer {
+                            scaleX = labelScale
+                            scaleY = labelScale
+                        }
                         .padding(horizontal = 8.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
