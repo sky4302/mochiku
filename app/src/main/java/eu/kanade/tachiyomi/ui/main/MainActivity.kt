@@ -15,7 +15,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -238,7 +237,7 @@ class MainActivity : BaseActivity() {
             val updatingProgress by libraryUpdateStatus.progress.collectAsState()
             // KMK <--
 
-            val isSystemInDarkTheme = isSystemInDarkTheme()
+            val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
             val statusBarBackgroundColor = when {
                 // KMK -->
                 updating -> UpdatingBannerBackgroundColor
@@ -250,13 +249,13 @@ class MainActivity : BaseActivity() {
                 incognito -> IncognitoModeBannerBackgroundColor
                 else -> MaterialTheme.colorScheme.surface
             }
-            LaunchedEffect(isSystemInDarkTheme, statusBarBackgroundColor) {
+            LaunchedEffect(isDarkSurface, statusBarBackgroundColor) {
                 // Draw edge-to-edge and set system bars color to transparent
                 val lightStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.BLACK)
                 val darkStyle = SystemBarStyle.dark(Color.TRANSPARENT)
                 enableEdgeToEdge(
                     statusBarStyle = if (statusBarBackgroundColor.luminance() > 0.5) lightStyle else darkStyle,
-                    navigationBarStyle = if (isSystemInDarkTheme) darkStyle else lightStyle,
+                    navigationBarStyle = if (isDarkSurface) darkStyle else lightStyle,
                 )
             }
 

@@ -71,6 +71,7 @@
     <string name="theme_doom">Doom</string>
     <string name="theme_matrix">Matrix</string>
     <string name="theme_mocha">Mocha</string>
+    <string name="theme_mochiku" translatable="false">Mochiku</string>
     <string name="theme_sapphire">Sapphire</string>
     <!-- Custom Color Picker -->
     <string name="pref_custom_color">Palette Personalizer</string>

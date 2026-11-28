@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -147,7 +148,8 @@ private fun ContinueReadingCapsuleSurface(
     hazeState: HazeState? = null,
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val containerColor = colorScheme.surfaceContainer.copy(alpha = 0.70f)
+    val isDarkSurface = colorScheme.surface.luminance() < 0.5f
+    val containerColor = colorScheme.surfaceContainer.copy(alpha = if (isDarkSurface) 0.70f else 0.84f)
     val pageNumber = (item.chapter.lastPageRead + 1).coerceAtLeast(1L)
     val subtitle = if (item.chapter.isRecognizedNumber) {
         stringResource(
@@ -195,8 +197,12 @@ private fun ContinueReadingCapsuleSurface(
             width = 1.dp,
             brush = Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.22f),
-                    colorScheme.outlineVariant.copy(alpha = 0.35f),
+                    if (isDarkSurface) {
+                        Color.White.copy(alpha = 0.22f)
+                    } else {
+                        colorScheme.outlineVariant.copy(alpha = 0.55f)
+                    },
+                    colorScheme.outlineVariant.copy(alpha = if (isDarkSurface) 0.35f else 0.45f),
                 ),
             ),
         ),
@@ -241,9 +247,16 @@ private fun ContinueReadingCapsuleSurface(
                 onClick = onResumeClick,
                 modifier = Modifier.size(34.dp),
                 shape = CircleShape,
-                color = colorScheme.onSurface.copy(alpha = 0.14f),
-                contentColor = Color.White,
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+                color = if (isDarkSurface) colorScheme.onSurface.copy(alpha = 0.14f) else colorScheme.primary,
+                contentColor = if (isDarkSurface) Color.White else colorScheme.onPrimary,
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (isDarkSurface) {
+                        Color.White.copy(alpha = 0.18f)
+                    } else {
+                        colorScheme.primary.copy(alpha = 0.25f)
+                    },
+                ),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(

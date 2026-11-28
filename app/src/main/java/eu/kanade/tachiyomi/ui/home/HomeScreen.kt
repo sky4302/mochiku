@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -344,9 +345,10 @@ object HomeScreen : Screen() {
     ) {
         val haptic = LocalHapticFeedback.current
         val colorScheme = MaterialTheme.colorScheme
-        val containerColor = colorScheme.surfaceContainer.copy(alpha = 0.70f)
-        val activeContentColor = Color.White
-        val inactiveContentColor = colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+        val isDarkSurface = colorScheme.surface.luminance() < 0.5f
+        val containerColor = colorScheme.surfaceContainer.copy(alpha = if (isDarkSurface) 0.70f else 0.84f)
+        val activeContentColor = if (isDarkSurface) Color.White else colorScheme.primary
+        val inactiveContentColor = colorScheme.onSurfaceVariant.copy(alpha = if (isDarkSurface) 0.55f else 0.72f)
 
         var rowWidthPx by remember { mutableFloatStateOf(0f) }
         var dragSlotFloat by remember { mutableStateOf<Float?>(null) }
@@ -392,8 +394,12 @@ object HomeScreen : Screen() {
                     width = 1.dp,
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.22f),
-                            colorScheme.outlineVariant.copy(alpha = 0.35f),
+                            if (isDarkSurface) {
+                                Color.White.copy(alpha = 0.22f)
+                            } else {
+                                colorScheme.outlineVariant.copy(alpha = 0.55f)
+                            },
+                            colorScheme.outlineVariant.copy(alpha = if (isDarkSurface) 0.35f else 0.45f),
                         ),
                     ),
                 ),
@@ -439,6 +445,8 @@ object HomeScreen : Screen() {
                             selectedIndex = selectedIndex,
                             tabCount = tabs.size,
                             dragIndex = dragSlotFloat,
+                            isDarkSurface = isDarkSurface,
+                            lightAccentColor = colorScheme.primary,
                         ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -643,11 +651,38 @@ private val NavHighlightTrail = spring<Float>(dampingRatio = 0.82f, stiffness = 
 private val NavHighlightInset = 6.dp
 private val NavHighlightGap = 4.dp
 
+internal data class CapsuleNavHighlightColors(
+    val fill: Color,
+    val borderTop: Color,
+    val borderBottom: Color,
+)
+
+internal fun resolveCapsuleNavHighlightColors(
+    isDarkSurface: Boolean,
+    lightAccentColor: Color,
+    isDragging: Boolean,
+    alpha: Float = 1f,
+): CapsuleNavHighlightColors = if (isDarkSurface) {
+    CapsuleNavHighlightColors(
+        fill = Color.White.copy(alpha = (if (isDragging) 0.18f else 0.13f) * alpha),
+        borderTop = Color.White.copy(alpha = (if (isDragging) 0.45f else 0.32f) * alpha),
+        borderBottom = Color.White.copy(alpha = 0.10f * alpha),
+    )
+} else {
+    CapsuleNavHighlightColors(
+        fill = lightAccentColor.copy(alpha = (if (isDragging) 0.18f else 0.12f) * alpha),
+        borderTop = lightAccentColor.copy(alpha = (if (isDragging) 0.40f else 0.26f) * alpha),
+        borderBottom = lightAccentColor.copy(alpha = 0.12f * alpha),
+    )
+}
+
 @Composable
 internal fun Modifier.capsuleNavHighlight(
     selectedIndex: Int,
     tabCount: Int,
     dragIndex: Float? = null,
+    isDarkSurface: Boolean = true,
+    lightAccentColor: Color = Color.Black,
 ): Modifier {
     val start = remember { Animatable(selectedIndex.coerceAtLeast(0).toFloat()) }
     val end = remember { Animatable(selectedIndex.coerceAtLeast(0).toFloat()) }
@@ -694,13 +729,14 @@ internal fun Modifier.capsuleNavHighlight(
         val rectSize = Size(right - left, height)
 
         val isDragging = dragIndex != null
-        val fillColor = if (isDragging) {
-            Color.White.copy(alpha = 0.18f * alpha)
-        } else {
-            Color.White.copy(alpha = 0.13f * alpha)
-        }
+        val highlightColors = resolveCapsuleNavHighlightColors(
+            isDarkSurface = isDarkSurface,
+            lightAccentColor = lightAccentColor,
+            isDragging = isDragging,
+            alpha = alpha,
+        )
         drawRoundRect(
-            color = fillColor,
+            color = highlightColors.fill,
             topLeft = rectTopLeft,
             size = rectSize,
             cornerRadius = radius,
@@ -709,8 +745,8 @@ internal fun Modifier.capsuleNavHighlight(
         drawRoundRect(
             brush = Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = (if (isDragging) 0.45f else 0.32f) * alpha),
-                    Color.White.copy(alpha = 0.10f * alpha),
+                    highlightColors.borderTop,
+                    highlightColors.borderBottom,
                 ),
                 startY = inset,
                 endY = inset + height,
