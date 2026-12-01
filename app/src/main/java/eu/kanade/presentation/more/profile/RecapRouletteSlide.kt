@@ -2,6 +2,7 @@ package eu.kanade.presentation.more.profile
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -38,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,13 +58,18 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
 private const val ROULETTE_SLOT_COUNT = 12
 private const val CASCADE_STRIP_SIZE = 16
 private const val CASCADE_WINNER_INDEX = 2
+private const val ROULETTE_TRAVEL_SLOTS = 9f
+private val RouletteSpinEasing = Easing { t -> 1f - (1f - t).toDouble().pow(3.6).toFloat() }
 
 /** Builds the roulette cover strip with #1 reserved for landing slot 0 when multiple series exist. */
 internal fun buildRouletteSlots(
@@ -138,11 +145,21 @@ internal fun RecapRouletteSlide(data: MochikuRecapData) {
         spinProgress.snapTo(0f)
         ripple1.snapTo(0f)
         ripple2.snapTo(0f)
-        delay(160)
+        delay(280)
+        val tickJob = launch {
+            snapshotFlow { ((1f - spinProgress.value) * ROULETTE_TRAVEL_SLOTS).toInt() }
+                .distinctUntilChanged()
+                .collect { remainingSlot ->
+                    if (remainingSlot in 1..2 && !isLocked) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                }
+        }
         spinProgress.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 1750, easing = CubicBezierEasing(0.12f, 0.9f, 0.18f, 1f)),
+            animationSpec = tween(durationMillis = 3050, easing = RouletteSpinEasing),
         )
+        tickJob.cancel()
         isLocked = true
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         launch {
@@ -155,8 +172,8 @@ internal fun RecapRouletteSlide(data: MochikuRecapData) {
     }
 
     val heroLockScale by animateFloatAsState(
-        targetValue = if (isLocked) 1.12f else 0.98f,
-        animationSpec = spring(dampingRatio = 0.65f, stiffness = 360f),
+        targetValue = if (isLocked) 1.13f else 0.98f,
+        animationSpec = spring(dampingRatio = 0.56f, stiffness = 290f),
         label = "rouletteHeroScale",
     )
     val neighborAlpha by animateFloatAsState(
@@ -173,6 +190,11 @@ internal fun RecapRouletteSlide(data: MochikuRecapData) {
         targetValue = if (isLocked) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.6f, stiffness = 420f),
         label = "rouletteBadgeScale",
+    )
+    val heroRevealProgress by animateFloatAsState(
+        targetValue = if (isLocked) 1f else 0f,
+        animationSpec = tween(durationMillis = 480, delayMillis = 60, easing = FastOutSlowInEasing),
+        label = "rouletteHeroReveal",
     )
 
     val roulettePool = remember(data.topMangaList) {
@@ -209,12 +231,18 @@ internal fun RecapRouletteSlide(data: MochikuRecapData) {
                 val stepPx = with(density) { 140.dp.toPx() }
                 val waveAmpPx = with(density) { 14.dp.toPx() }
                 val baseRestOffsetPx = with(density) { (-12).dp.toPx() }
-                val travelSlots = 10f
+                val overshootOffsetPx = if (!isLocked && spinProgress.value > 0.88f) {
+                    val tail = ((spinProgress.value - 0.88f) / 0.12f).coerceIn(0f, 1f)
+                    sin(tail * PI).toFloat() * stepPx * 0.11f
+                } else {
+                    0f
+                }
 
                 roulettePool.forEachIndexed { index, item ->
                     val isWinner = index == CASCADE_WINNER_INDEX
                     val itemOffsetYPx =
-                        (index - CASCADE_WINNER_INDEX - (1f - spinProgress.value) * travelSlots) * stepPx + baseRestOffsetPx
+                        (index - CASCADE_WINNER_INDEX - (1f - spinProgress.value) * ROULETTE_TRAVEL_SLOTS) * stepPx +
+                            baseRestOffsetPx + overshootOffsetPx
                     val cascadeXPx = sin((itemOffsetYPx / stepPx) * 1.15f + 0.4f) * waveAmpPx +
                         with(density) { (if (isWinner) -4 else 6).dp.toPx() }
                     val itemAlpha = if (isWinner) 1f else neighborAlpha
@@ -322,8 +350,8 @@ internal fun RecapRouletteSlide(data: MochikuRecapData) {
                 .fillMaxWidth(0.52f)
                 .fillMaxHeight()
                 .windowInsetsPadding(WindowInsets.systemBars)
-                .padding(start = 24.dp, end = 8.dp, top = 76.dp, bottom = 36.dp),
-            verticalArrangement = Arrangement.spacedBy(32.dp),
+                .padding(start = 24.dp, end = 8.dp, top = 84.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
         ) {
             if (hero != null) {
                 PptxBuildIn(index = 0, stepDelayMs = 80) {
@@ -348,7 +376,7 @@ internal fun RecapRouletteSlide(data: MochikuRecapData) {
             }
 
             Column {
-                MaskedLineReveal(delayMs = 240) {
+                MaskedLineReveal(delayMs = 260) {
                     Text(
                         text = "Again",
                         fontSize = 32.sp,
@@ -358,7 +386,7 @@ internal fun RecapRouletteSlide(data: MochikuRecapData) {
                         color = colorScheme.onBackground,
                     )
                 }
-                MaskedLineReveal(delayMs = 560) {
+                MaskedLineReveal(delayMs = 620) {
                     Text(
                         text = "And again.",
                         fontSize = 32.sp,
@@ -371,7 +399,7 @@ internal fun RecapRouletteSlide(data: MochikuRecapData) {
 
                 Spacer(Modifier.height(12.dp))
 
-                PptxBuildIn(index = 1, stepDelayMs = 880) {
+                PptxBuildIn(index = 1, stepDelayMs = 980) {
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(
                             text = if (data.topAuthor != null) "this author & series.." else "this series..",
@@ -392,39 +420,43 @@ internal fun RecapRouletteSlide(data: MochikuRecapData) {
                     }
                 }
 
-                if (hero != null && isLocked) {
+                if (hero != null) {
                     Spacer(Modifier.height(16.dp))
-                    PptxBuildIn(index = 0, stepDelayMs = 60) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.65f))
-                            Spacer(Modifier.height(10.dp))
-                            Text(
-                                text = "MOST REVISITED THIS ${data.periodNoun.uppercase()}",
-                                fontSize = 9.5.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.3.sp,
-                                color = colorScheme.onBackground.copy(alpha = 0.6f),
-                            )
-                            Text(
-                                text = hero.title,
-                                fontSize = 19.sp,
-                                lineHeight = 24.sp,
-                                fontWeight = FontWeight.Black,
-                                color = colorScheme.onBackground,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = "${hero.chaptersRead}x Chapters · ${hero.durationFormatted}",
-                                fontSize = 12.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                color = colorScheme.primary,
-                            )
-                        }
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.graphicsLayer {
+                            alpha = heroRevealProgress
+                            translationY = (1f - heroRevealProgress) * 14.dp.toPx()
+                        },
+                    ) {
+                        HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.65f))
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = "MOST REVISITED THIS ${data.periodNoun.uppercase()}",
+                            fontSize = 9.5.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.3.sp,
+                            color = colorScheme.onBackground.copy(alpha = 0.6f),
+                        )
+                        Text(
+                            text = hero.title,
+                            fontSize = 19.sp,
+                            lineHeight = 24.sp,
+                            fontWeight = FontWeight.Black,
+                            color = colorScheme.onBackground,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "${hero.chaptersRead}x Chapters · ${hero.durationFormatted}",
+                            fontSize = 12.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            color = colorScheme.primary,
+                        )
                     }
-                } else if (hero == null) {
+                } else {
                     Spacer(Modifier.height(16.dp))
                     Text(
                         text = "Read a series this ${data.periodNoun} to crown your top pick.",

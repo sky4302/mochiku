@@ -1,7 +1,10 @@
 package eu.kanade.presentation.more.profile
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -16,7 +19,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
@@ -44,6 +46,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
@@ -55,7 +58,9 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import eu.kanade.tachiyomi.R
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.pow
 
 private const val GRID_COLS = 3
 private const val GRID_ROWS = 4
@@ -65,6 +70,9 @@ private const val FULL_MASONRY_ROWS = 5
 private const val FULL_MASONRY_COLS = 5
 private const val FULL_HERO_ROW = 2
 private const val FULL_HERO_COL = 2
+
+private val WaterfallGlideEasing = Easing { t -> 1f - (1f - t).toDouble().pow(2.2).toFloat() }
+private val SpotlightUnrotateEasing = CubicBezierEasing(0.65f, 0f, 0.35f, 1f)
 
 /** Builds all 12 tiles for the tilted cover grid with hero #1 reserved for [HERO_TILE_INDEX]. */
 internal fun buildCoverGridTiles(data: MochikuRecapData): List<MochikuMangaStat> {
@@ -92,36 +100,39 @@ private fun buildFullBleedMasonryTiles(baseTiles: List<MochikuMangaStat>): List<
 }
 
 /**
- * Full-screen -20deg panning brick-masonry cover wall that fades surrounding tiles and un-rotates
- * the #1 cover into the centered spotlight.
+ * Full-screen -20deg brick-masonry cover wall with staggered waterfall entrance and opposing row
+ * parallax that glides straight into the centered #1 hero spotlight.
  */
 @Composable
 internal fun RecapCoverGridSlide(data: MochikuRecapData) {
     val colorScheme = MaterialTheme.colorScheme
     val context = LocalContext.current
+    val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val hero = data.heroManga
 
-    val panProgress = remember(hero?.mangaId) { Animatable(0f) }
-    val surroundAlpha = remember(hero?.mangaId) { Animatable(1f) }
-    val gridRotation = remember(hero?.mangaId) { Animatable(-20f) }
-    val heroScale = remember(hero?.mangaId) { Animatable(1f) }
+    val entryClock = remember(hero?.mangaId) { Animatable(0f) }
+    val glideProgress = remember(hero?.mangaId) { Animatable(0f) }
+    val revealProgress = remember(hero?.mangaId) { Animatable(0f) }
     var spotlightReady by remember(hero?.mangaId) { mutableStateOf(hero == null) }
 
     LaunchedEffect(hero?.mangaId) {
         if (hero == null) return@LaunchedEffect
         spotlightReady = false
-        panProgress.snapTo(0f)
-        surroundAlpha.snapTo(1f)
-        gridRotation.snapTo(-20f)
-        heroScale.snapTo(1f)
+        entryClock.snapTo(0f)
+        glideProgress.snapTo(0f)
+        revealProgress.snapTo(0f)
 
-        // Phase 0: Slow diagonal pan across oversized full-bleed masonry covers
-        panProgress.animateTo(1f, tween(durationMillis = 1250, easing = FastOutSlowInEasing))
-        // Phase 1: Fade surroundings, un-rotate to 0deg, and zoom hero cover cleanly
-        launch { surroundAlpha.animateTo(0f, tween(durationMillis = 560, easing = FastOutSlowInEasing)) }
-        launch { gridRotation.animateTo(0f, tween(durationMillis = 760, easing = FastOutSlowInEasing)) }
-        heroScale.animateTo(1.24f, tween(durationMillis = 760, easing = FastOutSlowInEasing))
+        // Phase 0: Staggered waterfall tile entrance + continuous opposing-row diagonal glide
+        launch {
+            entryClock.animateTo(800f, tween(durationMillis = 800, easing = LinearEasing))
+        }
+        launch {
+            glideProgress.animateTo(1f, tween(durationMillis = 1700, easing = WaterfallGlideEasing))
+        }
+        // Phase 1: Overlap smoothly straight into un-rotation & hero lock (no hard mid-way stop)
+        delay(1500)
+        revealProgress.animateTo(1f, tween(durationMillis = 850, easing = SpotlightUnrotateEasing))
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         spotlightReady = true
     }
@@ -179,6 +190,12 @@ internal fun RecapCoverGridSlide(data: MochikuRecapData) {
         return
     }
 
+    val revealT = revealProgress.value
+    val glideT = glideProgress.value
+    val surroundAlpha = (1f - revealT * 1.15f).coerceIn(0f, 1f)
+    val sweepXMaxPx = with(density) { 140.dp.toPx() }
+    val sweepYMaxPx = with(density) { 110.dp.toPx() }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -190,10 +207,9 @@ internal fun RecapCoverGridSlide(data: MochikuRecapData) {
                 .align(Alignment.Center)
                 .wrapContentSize(unbounded = true, align = Alignment.Center)
                 .graphicsLayer {
-                    rotationZ = gridRotation.value
-                    val panFade = surroundAlpha.value
-                    translationX = (-34f + 62f * panProgress.value) * panFade
-                    translationY = (28f - 54f * panProgress.value) * panFade
+                    rotationZ = -20f * (1f - revealT)
+                    translationX = (-sweepXMaxPx * (1f - glideT)) * (1f - revealT * 0.4f)
+                    translationY = (sweepYMaxPx * (1f - glideT)) * (1f - revealT * 0.4f)
                 },
             contentAlignment = Alignment.Center,
         ) {
@@ -202,13 +218,16 @@ internal fun RecapCoverGridSlide(data: MochikuRecapData) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 for (row in 0 until FULL_MASONRY_ROWS) {
-                    val rowBrickOffset = when {
-                        row == FULL_HERO_ROW -> 0.dp
-                        row % 2 == 1 -> 48.dp
-                        else -> (-44).dp
+                    val baseBrickDp = when {
+                        row == FULL_HERO_ROW -> 0f
+                        row % 2 == 1 -> 44f
+                        else -> -40f
                     }
+                    val parallaxDeltaDp = (if (row % 2 == 1) 36f else -24f) * (1f - glideT) * surroundAlpha
+                    val rowOffsetPx = with(density) { (baseBrickDp + parallaxDeltaDp).dp.toPx() }
+
                     Row(
-                        modifier = Modifier.offset(x = rowBrickOffset),
+                        modifier = Modifier.graphicsLayer { translationX = rowOffsetPx },
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -216,16 +235,28 @@ internal fun RecapCoverGridSlide(data: MochikuRecapData) {
                             val tileIdx = row * FULL_MASONRY_COLS + col
                             val isHeroTile = row == FULL_HERO_ROW && col == FULL_HERO_COL
                             val tileStat = masonryTiles.getOrNull(tileIdx)
+                            val waveDelayMs = (row + col) * 50f
+                            val rawEnter = ((entryClock.value - waveDelayMs) / 380f).coerceIn(0f, 1f)
+                            val enterT = FastOutSlowInEasing.transform(rawEnter)
+
+                            val tileAlpha = if (isHeroTile) {
+                                maxOf(enterT, revealT)
+                            } else {
+                                enterT * surroundAlpha
+                            }
+                            val tileScale = if (isHeroTile) {
+                                (0.88f + 0.12f * enterT) + 0.26f * revealT
+                            } else {
+                                (0.86f + 0.14f * enterT) * (1f - 0.12f * revealT)
+                            }
 
                             Box(
                                 modifier = Modifier
                                     .size(width = 160.dp, height = 144.dp)
                                     .graphicsLayer {
-                                        alpha = if (isHeroTile) 1f else surroundAlpha.value
-                                        if (isHeroTile) {
-                                            scaleX = heroScale.value
-                                            scaleY = heroScale.value
-                                        }
+                                        alpha = tileAlpha
+                                        scaleX = tileScale
+                                        scaleY = tileScale
                                     }
                                     .clip(RoundedCornerShape(26.dp))
                                     .background(
@@ -238,7 +269,7 @@ internal fun RecapCoverGridSlide(data: MochikuRecapData) {
                                     .border(
                                         width = if (isHeroTile && spotlightReady) 2.dp else 1.5.dp,
                                         color = if (isHeroTile && spotlightReady) {
-                                            colorScheme.primary.copy(alpha = 0.8f)
+                                            colorScheme.primary.copy(alpha = 0.85f)
                                         } else {
                                             colorScheme.outlineVariant.copy(alpha = 0.45f)
                                         },
@@ -272,7 +303,8 @@ internal fun RecapCoverGridSlide(data: MochikuRecapData) {
         }
 
         // Intro caption before spotlight settles
-        if (!spotlightReady) {
+        val introAlpha = ((entryClock.value / 260f).coerceIn(0f, 1f) * (1f - revealT * 1.5f)).coerceIn(0f, 1f)
+        if (!spotlightReady && introAlpha > 0.01f) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = colorScheme.surface.copy(alpha = 0.78f),
@@ -281,7 +313,10 @@ internal fun RecapCoverGridSlide(data: MochikuRecapData) {
                     .align(Alignment.BottomStart)
                     .windowInsetsPadding(WindowInsets.systemBars)
                     .padding(start = 24.dp, end = 24.dp, bottom = 36.dp)
-                    .graphicsLayer { alpha = surroundAlpha.value },
+                    .graphicsLayer {
+                        alpha = introAlpha
+                        translationY = revealT * 14.dp.toPx()
+                    },
             ) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Text(
@@ -301,16 +336,21 @@ internal fun RecapCoverGridSlide(data: MochikuRecapData) {
         }
 
         if (spotlightReady) {
-            Text(
-                text = "Turn the page..",
-                fontSize = 26.sp,
-                fontWeight = FontWeight.Black,
-                color = colorScheme.onBackground,
+            Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .windowInsetsPadding(WindowInsets.systemBars)
                     .padding(top = 74.dp),
-            )
+            ) {
+                PptxBuildIn(index = 0, stepDelayMs = 40) {
+                    Text(
+                        text = "Turn the page..",
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Black,
+                        color = colorScheme.onBackground,
+                    )
+                }
+            }
 
             Column(
                 modifier = Modifier
@@ -321,30 +361,37 @@ internal fun RecapCoverGridSlide(data: MochikuRecapData) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(
-                    text = hero.title,
-                    fontSize = 22.sp,
-                    lineHeight = 26.sp,
-                    fontWeight = FontWeight.Black,
-                    color = colorScheme.onBackground,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                RollingCounterText(
-                    targetValue = hero.chaptersRead,
-                    suffix = " Chapters!",
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Black,
-                    color = colorScheme.primary,
-                )
-                Text(
-                    text = "Your favorite manga this ${data.periodNoun} · ${hero.durationFormatted}",
-                    fontSize = 12.sp,
-                    fontFamily = FontFamily.Monospace,
-                    color = colorScheme.onBackground.copy(alpha = 0.7f),
-                    textAlign = TextAlign.Center,
-                )
+                PptxBuildIn(index = 0, stepDelayMs = 50) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = hero.title,
+                            fontSize = 22.sp,
+                            lineHeight = 26.sp,
+                            fontWeight = FontWeight.Black,
+                            color = colorScheme.onBackground,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        RollingCounterText(
+                            targetValue = hero.chaptersRead,
+                            suffix = " Chapters!",
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Black,
+                            color = colorScheme.primary,
+                        )
+                        Text(
+                            text = "Your favorite manga this ${data.periodNoun} · ${hero.durationFormatted}",
+                            fontSize = 12.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = colorScheme.onBackground.copy(alpha = 0.7f),
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
             }
         }
     }
