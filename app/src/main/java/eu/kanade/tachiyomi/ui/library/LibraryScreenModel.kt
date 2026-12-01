@@ -1641,6 +1641,32 @@ class LibraryScreenModel(
     }
     // SY <--
 
+    private val spotlightController = LibrarySpotlightController(
+        scope = screenModelScope,
+        libraryPreferences = libraryPreferences,
+        sourceManager = sourceManager,
+        sourcePreferences = sourcePreferences,
+        getLibraryManga = getLibraryManga,
+    )
+
+    init {
+        spotlightController.state
+            .onEach { spotlight ->
+                mutableState.update { it.copy(spotlight = spotlight) }
+            }
+            .launchIn(screenModelScope)
+    }
+
+    fun setSpotlightMode(mode: LibraryPreferences.LibrarySpotlightMode) = spotlightController.setMode(mode)
+
+    fun setSpotlightSource(sourceId: Long) = spotlightController.selectSource(sourceId)
+
+    fun refreshSpotlight() = spotlightController.refresh()
+
+    fun enrichSpotlightHero(manga: Manga) = spotlightController.enrichHero(manga)
+
+    fun toggleSpotlightFavorite(manga: Manga) = spotlightController.toggleFavorite(manga)
+
     // KMK -->
     /**
      * Will get first merged manga in the list as target merging.
@@ -1711,6 +1737,7 @@ class LibraryScreenModel(
         val showMangaContinueButton: Boolean = false,
         val dialog: Dialog? = null,
         val libraryData: LibraryData = LibraryData(),
+        val spotlight: SpotlightCoordinatorState = SpotlightCoordinatorState(),
         private val activeCategoryIndex: Int = 0,
         // KMK -->
         private val activeCategoryId: Long? = null,

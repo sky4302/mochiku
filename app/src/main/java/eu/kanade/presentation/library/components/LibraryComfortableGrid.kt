@@ -23,12 +23,14 @@ internal fun LibraryComfortableGrid(
     // KMK -->
     usePanoramaCover: Boolean = false,
     // KMK <--
+    spotlightHeader: (@Composable () -> Unit)? = null,
 ) {
     LazyLibraryGrid(
         modifier = Modifier.fillMaxSize(),
         columns = columns,
         contentPadding = contentPadding,
     ) {
+        spotlightHeaderItem(spotlightHeader.takeIf { searchQuery.isNullOrEmpty() && selection.isEmpty() })
         globalSearchItem(searchQuery, onGlobalSearchClicked)
 
         items(

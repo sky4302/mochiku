@@ -48,6 +48,7 @@ fun LibraryContent(
     getDisplayMode: (Int) -> PreferenceMutableState<LibraryDisplayMode>,
     getColumnsForOrientation: (Boolean) -> PreferenceMutableState<Int>,
     getItemsForCategory: (Category) -> List<LibraryItem>,
+    spotlightHeader: (@Composable () -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier.padding(
@@ -121,6 +122,7 @@ fun LibraryContent(
                 },
                 onLongClickManga = onToggleRangeSelection,
                 onClickContinueReading = onContinueReadingClicked,
+                spotlightHeader = spotlightHeader,
             )
         }
 

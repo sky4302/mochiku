@@ -23,11 +23,22 @@ internal fun LibraryList(
     onClickContinueReading: ((LibraryManga) -> Unit)?,
     searchQuery: String?,
     onGlobalSearchClicked: () -> Unit,
+    spotlightHeader: (@Composable () -> Unit)? = null,
 ) {
     FastScrollLazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = contentPadding + PaddingValues(vertical = 8.dp),
     ) {
+        val visibleSpotlight = spotlightHeader?.takeIf { searchQuery.isNullOrEmpty() && selection.isEmpty() }
+        if (visibleSpotlight != null) {
+            item(
+                key = "library_spotlight_header",
+                contentType = { "library_spotlight_header" },
+            ) {
+                visibleSpotlight()
+            }
+        }
+
         item {
             if (!searchQuery.isNullOrEmpty()) {
                 GlobalSearchItem(

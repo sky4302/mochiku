@@ -21,12 +21,14 @@ internal fun LibraryCompactGrid(
     onClickContinueReading: ((LibraryManga) -> Unit)?,
     searchQuery: String?,
     onGlobalSearchClicked: () -> Unit,
+    spotlightHeader: (@Composable () -> Unit)? = null,
 ) {
     LazyLibraryGrid(
         modifier = Modifier.fillMaxSize(),
         columns = columns,
         contentPadding = contentPadding,
     ) {
+        spotlightHeaderItem(spotlightHeader.takeIf { searchQuery.isNullOrEmpty() && selection.isEmpty() })
         globalSearchItem(searchQuery, onGlobalSearchClicked)
 
         items(

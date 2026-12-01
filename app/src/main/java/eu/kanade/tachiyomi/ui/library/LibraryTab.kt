@@ -314,6 +314,35 @@ data object LibraryTab : Tab {
                         showPageTabs = state.showCategoryTabs || !state.searchQuery.isNullOrEmpty(),
                         onChangeCurrentPage = screenModel::updateActiveCategoryIndex,
                         onClickManga = { navigator.push(MangaScreen(it)) },
+                        spotlightHeader = if (state.spotlight.uiState !is LibrarySpotlightUiState.Hidden) {
+                            {
+                                eu.kanade.presentation.library.components.LibrarySpotlightHeader(
+                                    spotlight = state.spotlight,
+                                    onSelectMode = screenModel::setSpotlightMode,
+                                    onSelectSource = screenModel::setSpotlightSource,
+                                    onRefresh = screenModel::refreshSpotlight,
+                                    onClickManga = { manga -> navigator.push(MangaScreen(manga.id)) },
+                                    onClickRead = { manga ->
+                                        scope.launchIO {
+                                            val chapter = screenModel.getNextUnreadChapter(manga)
+                                            if (chapter != null) {
+                                                context.startActivity(
+                                                    ReaderActivity.newIntent(context, chapter.mangaId, chapter.id),
+                                                )
+                                            } else {
+                                                tachiyomi.core.common.util.lang.withUIContext {
+                                                    navigator.push(MangaScreen(manga.id))
+                                                }
+                                            }
+                                        }
+                                    },
+                                    onToggleFavorite = screenModel::toggleSpotlightFavorite,
+                                    onHeroFocused = screenModel::enrichSpotlightHero,
+                                )
+                            }
+                        } else {
+                            null
+                        },
                         onContinueReadingClicked = { it: LibraryManga ->
                             scope.launchIO {
                                 val chapter = screenModel.getNextUnreadChapter(it.manga)

@@ -42,6 +42,7 @@ fun LibraryPager(
     onClickManga: (Category, LibraryManga) -> Unit,
     onLongClickManga: (Category, LibraryManga) -> Unit,
     onClickContinueReading: ((LibraryManga) -> Unit)?,
+    spotlightHeader: (@Composable () -> Unit)? = null,
 ) {
     HorizontalPager(
         modifier = Modifier.fillMaxSize(),
@@ -89,6 +90,7 @@ fun LibraryPager(
                     onClickContinueReading = onClickContinueReading,
                     searchQuery = searchQuery,
                     onGlobalSearchClicked = onGlobalSearchClicked,
+                    spotlightHeader = spotlightHeader,
                 )
             }
             LibraryDisplayMode.CompactGrid, LibraryDisplayMode.CoverOnlyGrid -> {
@@ -103,6 +105,7 @@ fun LibraryPager(
                     onClickContinueReading = onClickContinueReading,
                     searchQuery = searchQuery,
                     onGlobalSearchClicked = onGlobalSearchClicked,
+                    spotlightHeader = spotlightHeader,
                 )
             }
             LibraryDisplayMode.ComfortableGrid -> {
@@ -116,6 +119,7 @@ fun LibraryPager(
                     onClickContinueReading = onClickContinueReading,
                     searchQuery = searchQuery,
                     onGlobalSearchClicked = onGlobalSearchClicked,
+                    spotlightHeader = spotlightHeader,
                 )
             }
             // KMK -->
@@ -130,6 +134,7 @@ fun LibraryPager(
                     onClickContinueReading = onClickContinueReading,
                     searchQuery = searchQuery,
                     onGlobalSearchClicked = onGlobalSearchClicked,
+                    spotlightHeader = spotlightHeader,
                     usePanoramaCover = true,
                 )
             }

@@ -1,0 +1,825 @@
+package eu.kanade.tachiyomi.ui.library
+
+import androidx.compose.runtime.Immutable
+import eu.kanade.domain.manga.interactor.UpdateManga
+import eu.kanade.domain.manga.model.copyFrom
+import eu.kanade.domain.manga.model.toSManga
+import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.tachiyomi.source.CatalogueSource
+import eu.kanade.tachiyomi.source.model.Filter
+import eu.kanade.tachiyomi.source.model.FilterList
+import eu.kanade.tachiyomi.source.model.SManga
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableSet
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableSet
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import mihon.domain.manga.model.toDomainManga
+import tachiyomi.core.common.util.lang.launchIO
+import tachiyomi.core.common.util.lang.withIOContext
+import tachiyomi.domain.category.interactor.GetCategories
+import tachiyomi.domain.category.interactor.SetMangaCategories
+import tachiyomi.domain.library.model.LibraryManga
+import tachiyomi.domain.library.service.LibraryPreferences
+import tachiyomi.domain.library.service.LibraryPreferences.LibrarySpotlightMode
+import tachiyomi.domain.manga.interactor.GetLibraryManga
+import tachiyomi.domain.manga.interactor.NetworkToLocalManga
+import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.service.SourceManager
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+import java.time.LocalDate
+import java.util.concurrent.ConcurrentHashMap
+
+private const val SPOTLIGHT_CACHE_TTL_MS = 4L * 60L * 60L * 1000L
+private const val MAX_TASTE_GENRES = 5
+private const val HERO_COUNT = 5
+private const val PICKS_COUNT = 6
+
+@Immutable
+data class SpotlightSourceOption(
+    val id: Long,
+    val name: String,
+    val lang: String,
+)
+
+@Immutable
+data class SpotlightMangaItem(
+    val manga: Manga,
+    val badgeText: String,
+    val subLabel: String,
+)
+
+@Immutable
+data class LibrarySpotlightData(
+    val mode: LibrarySpotlightMode,
+    val sourceId: Long,
+    val sourceName: String,
+    val matchedGenre: String?,
+    val shelfTitle: String,
+    val heroes: ImmutableList<SpotlightMangaItem>,
+    val picks: ImmutableList<SpotlightMangaItem>,
+    val isTasteMatched: Boolean,
+    val fetchedAtMs: Long,
+)
+
+@Immutable
+sealed interface LibrarySpotlightUiState {
+    data object Hidden : LibrarySpotlightUiState
+    data class Loading(
+        val sourceName: String,
+        val previous: LibrarySpotlightData? = null,
+    ) : LibrarySpotlightUiState
+
+    data class Ready(val data: LibrarySpotlightData) : LibrarySpotlightUiState
+    data class Error(
+        val sourceName: String,
+        val message: String,
+        val cached: LibrarySpotlightData? = null,
+    ) : LibrarySpotlightUiState
+}
+
+@Immutable
+data class SpotlightCoordinatorState(
+    val mode: LibrarySpotlightMode = LibrarySpotlightMode.OFF,
+    val sourceId: Long = -1L,
+    val sources: ImmutableList<SpotlightSourceOption> = persistentListOf(),
+    val favoriteIds: ImmutableSet<Long> = persistentSetOf(),
+    val uiState: LibrarySpotlightUiState = LibrarySpotlightUiState.Hidden,
+)
+
+internal fun buildVisibleSpotlightChips(
+    sources: List<SpotlightSourceOption>,
+    selectedSourceId: Long,
+    limit: Int = 4,
+): List<SpotlightSourceOption> {
+    if (sources.isEmpty() || limit <= 0) return emptyList()
+    val head = sources.take(limit)
+    val selected = sources.firstOrNull { it.id == selectedSourceId }
+    return if (selected != null && head.none { it.id == selected.id }) {
+        listOf(selected) + head.take(limit - 1)
+    } else {
+        head
+    }
+}
+
+internal fun resolveSpotlightSources(
+    sourceManager: SourceManager,
+    enabledLangs: Set<String>,
+    disabledIds: Set<String>,
+    pinnedIds: Set<String>,
+): ImmutableList<SpotlightSourceOption> {
+    return sourceManager.getVisibleOnlineSources()
+        .asSequence()
+        .filter { it.lang in enabledLangs || it.lang == "all" }
+        .filterNot { it.id.toString() in disabledIds }
+        .sortedWith(
+            compareByDescending<CatalogueSource> { it.id.toString() in pinnedIds }
+                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name },
+        )
+        .map { SpotlightSourceOption(id = it.id, name = it.name, lang = it.lang) }
+        .toImmutableList()
+}
+
+internal fun observeSpotlightSources(
+    sourceManager: SourceManager,
+    sourcePreferences: SourcePreferences,
+): Flow<ImmutableList<SpotlightSourceOption>> {
+    return combine(
+        sourceManager.isInitialized,
+        sourcePreferences.enabledLanguages().changes(),
+        sourcePreferences.disabledSources().changes(),
+        sourcePreferences.pinnedSources().changes(),
+    ) { initialized, enabledLangs, disabledIds, pinnedIds ->
+        if (!initialized) {
+            persistentListOf()
+        } else {
+            resolveSpotlightSources(sourceManager, enabledLangs, disabledIds, pinnedIds)
+        }
+    }
+}
+
+/**
+ * Extracts ranked genre tastes from library entries, weighting actively read series higher than unread bookmarks.
+ */
+internal fun computeLibraryTasteGenresFromManga(
+    favorites: List<LibraryManga>,
+    limit: Int = MAX_TASTE_GENRES,
+): List<String> {
+    if (favorites.isEmpty() || limit <= 0) return emptyList()
+    val weights = LinkedHashMap<String, Int>()
+    val displayNames = LinkedHashMap<String, String>()
+
+    for (entry in favorites) {
+        val genres = entry.manga.genre.orEmpty()
+        if (genres.isEmpty()) continue
+        val itemWeight = 1 + entry.readCount.coerceIn(0L, 20L).toInt()
+        for (raw in genres) {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) continue
+            val key = trimmed.lowercase()
+            weights[key] = (weights[key] ?: 0) + itemWeight
+            displayNames.putIfAbsent(key, trimmed)
+        }
+    }
+
+    return weights.entries
+        .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+        .take(limit)
+        .mapNotNull { displayNames[it.key] }
+}
+
+internal fun computeLibraryTasteGenres(
+    favorites: List<LibraryItem>,
+    limit: Int = MAX_TASTE_GENRES,
+): List<String> = computeLibraryTasteGenresFromManga(favorites.map { it.libraryManga }, limit)
+
+private fun flattenFilters(filters: List<Filter<*>>): List<Filter<*>> {
+    val result = ArrayList<Filter<*>>()
+    for (filter in filters) {
+        when (filter) {
+            is Filter.Group<*> -> {
+                val children = filter.state.filterIsInstance<Filter<*>>()
+                result.addAll(flattenFilters(children))
+            }
+            is Filter.Header, is Filter.Separator -> Unit
+            else -> result.add(filter)
+        }
+    }
+    return result
+}
+
+private fun isGenreSelectFilter(select: Filter.Select<*>): Boolean {
+    val lower = select.name.lowercase()
+    return lower.contains("genre") || lower.contains("tag") || lower.contains("category") || lower.contains("theme")
+}
+
+private fun tryApplyGenreTarget(
+    leafFilters: List<Filter<*>>,
+    target: String,
+    allowPartial: Boolean,
+): Boolean {
+    val targetLower = target.lowercase()
+    for (filter in leafFilters) {
+        when (filter) {
+            is Filter.TriState -> {
+                val nameLower = filter.name.trim().lowercase()
+                val matched = nameLower == targetLower ||
+                    (allowPartial && targetLower.length >= 4 && nameLower.contains(targetLower))
+                if (matched) {
+                    filter.state = Filter.TriState.STATE_INCLUDE
+                    return true
+                }
+            }
+            is Filter.CheckBox -> {
+                val nameLower = filter.name.trim().lowercase()
+                val matched = nameLower == targetLower ||
+                    (allowPartial && targetLower.length >= 4 && nameLower.contains(targetLower))
+                if (matched) {
+                    filter.state = true
+                    return true
+                }
+            }
+            is Filter.Select<*> -> {
+                if (!isGenreSelectFilter(filter)) continue
+                val idx = filter.values.indexOfFirst { option ->
+                    val optLower = option?.toString()?.trim()?.lowercase().orEmpty()
+                    optLower == targetLower || (allowPartial && targetLower.length >= 4 && optLower.contains(targetLower))
+                }
+                if (idx >= 0) {
+                    filter.state = idx
+                    return true
+                }
+            }
+            else -> Unit
+        }
+    }
+    return false
+}
+
+private fun preferPopularSort(leafFilters: List<Filter<*>>) {
+    val sortFilter = leafFilters.filterIsInstance<Filter.Sort>().firstOrNull() ?: return
+    val keywords = listOf("popular", "view", "follow", "rating", "trending", "top")
+    val popularIdx = sortFilter.values.indexOfFirst { label ->
+        val lower = label.lowercase()
+        keywords.any { lower.contains(it) }
+    }
+    if (popularIdx >= 0) {
+        sortFilter.state = Filter.Sort.Selection(index = popularIdx, ascending = false)
+    }
+}
+
+/**
+ * Matches and activates the highest-priority genre filter inside [filters] for an untouched public extension.
+ * Returns the matched genre label, or `null` when the extension exposes no matching genre filter.
+ */
+internal fun applyTasteGenreFilter(
+    filters: FilterList,
+    targetGenres: List<String>,
+): String? {
+    if (targetGenres.isEmpty() || filters.isEmpty()) return null
+    val leaves = flattenFilters(filters)
+
+    // Pass 1: exact name match across top taste genres; Pass 2: safe substring match
+    val matched = targetGenres.firstOrNull { tryApplyGenreTarget(leaves, it, allowPartial = false) }
+        ?: targetGenres.firstOrNull { tryApplyGenreTarget(leaves, it, allowPartial = true) }
+
+    if (matched != null) {
+        preferPopularSort(leaves)
+    }
+    return matched
+}
+
+internal fun statusLabel(status: Long): String? = when (status.toInt()) {
+    SManga.ONGOING -> "Ongoing"
+    SManga.COMPLETED, SManga.PUBLISHING_FINISHED -> "Completed"
+    SManga.ON_HIATUS -> "On Hiatus"
+    else -> null
+}
+
+/**
+ * Selects unread highlights from the user's own Library scored by top genres and daily rotation.
+ */
+internal fun buildOfflineLibrarySpotlightFromManga(
+    favorites: List<LibraryManga>,
+    daySeed: Long = LocalDate.now().toEpochDay(),
+): LibrarySpotlightData? {
+    val unreadPool = favorites.filter { it.unreadCount > 0L }
+    if (unreadPool.isEmpty()) return null
+
+    val topGenres = computeLibraryTasteGenresFromManga(favorites)
+    val topGenreKeys = topGenres.map { it.lowercase() }
+
+    val ranked = unreadPool.sortedWith(
+        compareByDescending<LibraryManga> { entry ->
+            val genres = entry.manga.genre.orEmpty().map { it.trim().lowercase() }.toSet()
+            var score = 0
+            topGenreKeys.take(3).forEachIndexed { idx, g ->
+                if (g in genres) score += (6 - idx * 2)
+            }
+            if (entry.readCount == 0L) score += 3
+            val jitter = ((entry.id xor daySeed).hashCode() and 0x7fffffff) % 4
+            score * 10 + jitter
+        }
+            .thenByDescending { it.unreadCount }
+            .thenBy { it.id },
+    )
+
+    val mapped = ranked.map { entry ->
+        val manga = entry.manga
+        val unread = entry.unreadCount
+        val badge = if (entry.readCount == 0L) "UNSTARTED" else "$unread UNREAD"
+        val genrePreview = manga.genre.orEmpty().take(2).joinToString(" · ")
+        val sub = genrePreview.ifEmpty { "$unread ch left" }
+        SpotlightMangaItem(manga = manga, badgeText = badge, subLabel = sub)
+    }
+
+    val heroes = mapped.take(HERO_COUNT).toImmutableList()
+    val picks = mapped.drop(heroes.size).ifEmpty { mapped }.take(PICKS_COUNT).toImmutableList()
+
+    return LibrarySpotlightData(
+        mode = LibrarySpotlightMode.LIBRARY_PICKS,
+        sourceId = -1L,
+        sourceName = "Your Library",
+        matchedGenre = topGenres.firstOrNull(),
+        shelfTitle = "Unread Picks in Library",
+        heroes = heroes,
+        picks = picks,
+        isTasteMatched = topGenres.isNotEmpty(),
+        fetchedAtMs = System.currentTimeMillis(),
+    )
+}
+
+internal fun buildOfflineLibrarySpotlight(
+    favorites: List<LibraryItem>,
+    daySeed: Long = LocalDate.now().toEpochDay(),
+): LibrarySpotlightData? = buildOfflineLibrarySpotlightFromManga(favorites.map { it.libraryManga }, daySeed)
+
+internal object LibrarySpotlightEngine {
+
+    private data class CacheKey(
+        val sourceId: Long,
+        val genreKey: String,
+    )
+
+    private val cache = ConcurrentHashMap<CacheKey, LibrarySpotlightData>()
+
+    fun getCachedExtensionSpotlight(
+        sourceId: Long,
+        favorites: List<LibraryItem>,
+        nowMs: Long = System.currentTimeMillis(),
+    ): LibrarySpotlightData? = getCachedExtensionSpotlightForManga(
+        sourceId = sourceId,
+        favorites = favorites.map { it.libraryManga },
+        nowMs = nowMs,
+    )
+
+    fun getCachedExtensionSpotlightForManga(
+        sourceId: Long,
+        favorites: List<LibraryManga>,
+        nowMs: Long = System.currentTimeMillis(),
+    ): LibrarySpotlightData? {
+        val topGenreKey = computeLibraryTasteGenresFromManga(favorites).firstOrNull()?.lowercase().orEmpty()
+        val exact = cache[CacheKey(sourceId, topGenreKey)]
+            ?: cache.entries.firstOrNull { it.key.sourceId == sourceId }?.value
+            ?: return null
+        return exact.takeIf { nowMs - it.fetchedAtMs <= SPOTLIGHT_CACHE_TTL_MS }
+    }
+
+    fun invalidateSource(sourceId: Long) {
+        cache.keys.removeIf { it.sourceId == sourceId }
+    }
+
+    suspend fun loadExtensionSpotlight(
+        source: CatalogueSource,
+        favorites: List<LibraryItem>,
+        networkToLocalManga: NetworkToLocalManga,
+        forceRefresh: Boolean = false,
+    ): LibrarySpotlightData = loadExtensionSpotlightForManga(
+        source = source,
+        favorites = favorites.map { it.libraryManga },
+        networkToLocalManga = networkToLocalManga,
+        forceRefresh = forceRefresh,
+    )
+
+    suspend fun loadExtensionSpotlightForManga(
+        source: CatalogueSource,
+        favorites: List<LibraryManga>,
+        networkToLocalManga: NetworkToLocalManga,
+        forceRefresh: Boolean = false,
+    ): LibrarySpotlightData = withIOContext {
+        val topGenres = computeLibraryTasteGenresFromManga(favorites)
+        val topGenreKey = topGenres.firstOrNull()?.lowercase().orEmpty()
+        val key = CacheKey(source.id, topGenreKey)
+
+        if (!forceRefresh) {
+            val cached = cache[key]
+            if (cached != null && System.currentTimeMillis() - cached.fetchedAtMs <= SPOTLIGHT_CACHE_TTL_MS) {
+                return@withIOContext cached
+            }
+        }
+
+        val filters = runCatching { source.getFilterList() }.getOrDefault(FilterList())
+        var matchedGenre = applyTasteGenreFilter(filters, topGenres)
+
+        val genreResults = if (matchedGenre != null) {
+            runCatching { source.getSearchManga(1, "", filters).mangas }.getOrNull().orEmpty()
+        } else {
+            emptyList()
+        }
+
+        val rawMangas = if (genreResults.size >= 4) {
+            genreResults
+        } else {
+            matchedGenre = null
+            source.getPopularManga(1).mangas
+        }
+
+        val domainMangas = rawMangas
+            .distinctBy { it.url }
+            .take(HERO_COUNT + PICKS_COUNT + 4)
+            .map { it.toDomainManga(source.id) }
+
+        val localMangas = if (domainMangas.isNotEmpty()) {
+            networkToLocalManga(domainMangas, updateInfo = false)
+        } else {
+            emptyList()
+        }
+
+        val favoriteIds = favorites.map { it.manga.id }.toSet()
+        val heroPool = localMangas.take(HERO_COUNT)
+        val heroes = heroPool.mapIndexed { idx, manga ->
+            val rankPrefix = "#${idx + 1}"
+            val badge = if (matchedGenre != null) {
+                "$rankPrefix ${matchedGenre.uppercase()}"
+            } else {
+                "$rankPrefix POPULAR"
+            }
+            SpotlightMangaItem(
+                manga = manga,
+                badgeText = badge,
+                subLabel = buildSubLabel(manga, source.name),
+            )
+        }.toImmutableList()
+
+        val heroIds = heroPool.map { it.id }.toSet()
+        val nonHeroCandidates = localMangas.filterNot { it.id in heroIds }
+        val discoveryPreferred = nonHeroCandidates.sortedBy { if (it.id in favoriteIds) 1 else 0 }
+        val picks = discoveryPreferred
+            .ifEmpty { localMangas }
+            .take(PICKS_COUNT)
+            .mapIndexed { idx, manga ->
+                val badge = if (manga.id in favoriteIds) "SAVED" else ""
+                SpotlightMangaItem(
+                    manga = manga,
+                    badgeText = badge,
+                    subLabel = matchedGenre ?: statusLabel(manga.status) ?: "#${heroPool.size + idx + 1} Pick",
+                )
+            }
+            .toImmutableList()
+
+        val data = LibrarySpotlightData(
+            mode = LibrarySpotlightMode.EXTENSION_SPOTLIGHT,
+            sourceId = source.id,
+            sourceName = source.name,
+            matchedGenre = matchedGenre,
+            shelfTitle = if (matchedGenre != null) {
+                "Best Picks · $matchedGenre"
+            } else {
+                "Popular on ${source.name}"
+            },
+            heroes = heroes,
+            picks = picks,
+            isTasteMatched = matchedGenre != null,
+            fetchedAtMs = System.currentTimeMillis(),
+        )
+        cache[key] = data
+        data
+    }
+
+    /** Lazily fetches details for a single hero item when inline list data omits genres. */
+    suspend fun enrichHeroGenres(
+        source: CatalogueSource,
+        manga: Manga,
+    ): Manga = withIOContext {
+        if (!manga.genre.isNullOrEmpty()) return@withIOContext manga
+        val updated = runCatching {
+            source.getMangaUpdate(
+                manga = manga.toSManga(),
+                chapters = emptyList(),
+                fetchDetails = true,
+                fetchChapters = false,
+            ).manga
+        }.getOrNull() ?: return@withIOContext manga
+
+        val enriched = manga.copyFrom(updated)
+        updateCachedHero(source.id, enriched)
+        enriched
+    }
+
+    private fun updateCachedHero(sourceId: Long, enriched: Manga) {
+        cache.entries.forEach { (key, data) ->
+            if (key.sourceId == sourceId && data.heroes.any { it.manga.id == enriched.id }) {
+                cache[key] = data.copy(
+                    heroes = data.heroes.map { hero ->
+                        if (hero.manga.id == enriched.id) {
+                            hero.copy(manga = enriched, subLabel = buildSubLabel(enriched, data.sourceName))
+                        } else {
+                            hero
+                        }
+                    }.toImmutableList(),
+                )
+            }
+        }
+    }
+
+    fun applyHeroDetails(data: LibrarySpotlightData, enriched: Manga): LibrarySpotlightData {
+        if (data.heroes.none { it.manga.id == enriched.id }) return data
+        return data.copy(
+            heroes = data.heroes.map { hero ->
+                if (hero.manga.id == enriched.id) {
+                    hero.copy(manga = enriched, subLabel = buildSubLabel(enriched, data.sourceName))
+                } else {
+                    hero
+                }
+            }.toImmutableList(),
+        )
+    }
+
+    private fun buildSubLabel(manga: Manga, sourceName: String): String {
+        val genres = manga.genre.orEmpty().take(3).joinToString(", ")
+        if (genres.isNotEmpty()) return genres
+        return statusLabel(manga.status)?.let { "$sourceName · $it" } ?: sourceName
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+internal class LibrarySpotlightController(
+    private val scope: CoroutineScope,
+    private val libraryPreferences: LibraryPreferences,
+    private val sourceManager: SourceManager,
+    private val sourcePreferences: SourcePreferences,
+    private val getLibraryManga: GetLibraryManga,
+    private val networkToLocalManga: NetworkToLocalManga = Injekt.get(),
+    private val updateManga: UpdateManga = Injekt.get(),
+    private val getCategories: GetCategories = Injekt.get(),
+    private val setMangaCategories: SetMangaCategories = Injekt.get(),
+) {
+    private val mutableState = MutableStateFlow(SpotlightCoordinatorState())
+    val state: StateFlow<SpotlightCoordinatorState> = mutableState.asStateFlow()
+
+    private val latestFavorites = MutableStateFlow<List<LibraryManga>>(emptyList())
+    private val refreshTick = MutableStateFlow(0L)
+    private var forceNextExtensionFetch = false
+
+    init {
+        scope.launchIO {
+            libraryPreferences.librarySpotlightMode().changes()
+                .distinctUntilChanged()
+                .flatMapLatest { mode ->
+                    when (mode) {
+                        LibrarySpotlightMode.OFF -> flowOf(SpotlightCoordinatorState(mode = LibrarySpotlightMode.OFF))
+                        LibrarySpotlightMode.LIBRARY_PICKS -> observeOfflinePicks()
+                        LibrarySpotlightMode.EXTENSION_SPOTLIGHT -> observeExtensionSpotlight()
+                    }
+                }
+                .collect { next ->
+                    mutableState.value = next
+                }
+        }
+    }
+
+    private fun observeOfflinePicks(): Flow<SpotlightCoordinatorState> {
+        return combine(getLibraryManga.subscribe(), refreshTick) { favorites, tick ->
+            latestFavorites.value = favorites
+            val favIds = favorites.map { it.manga.id }.toImmutableSet()
+            val data = buildOfflineLibrarySpotlightFromManga(
+                favorites = favorites,
+                daySeed = LocalDate.now().toEpochDay() + tick,
+            )
+            val uiState = if (data != null) {
+                LibrarySpotlightUiState.Ready(data)
+            } else {
+                LibrarySpotlightUiState.Error(
+                    sourceName = "Your Library",
+                    message = "No unread chapters left in your library right now.",
+                )
+            }
+            SpotlightCoordinatorState(
+                mode = LibrarySpotlightMode.LIBRARY_PICKS,
+                sourceId = -1L,
+                sources = persistentListOf(),
+                favoriteIds = favIds,
+                uiState = uiState,
+            )
+        }
+    }
+
+    private fun observeExtensionSpotlight(): Flow<SpotlightCoordinatorState> {
+        return channelFlow {
+            if (latestFavorites.value.isEmpty()) {
+                latestFavorites.value = runCatching { getLibraryManga.await() }.getOrDefault(emptyList())
+            }
+            launch {
+                getLibraryManga.subscribe()
+                    .map { favorites ->
+                        latestFavorites.value = favorites
+                        favorites.map { it.manga.id }.toImmutableSet()
+                    }
+                    .distinctUntilChanged()
+                    .collect { favIds ->
+                        mutableState.update { current ->
+                            if (current.mode == LibrarySpotlightMode.EXTENSION_SPOTLIGHT) {
+                                current.copy(favoriteIds = favIds)
+                            } else {
+                                current
+                            }
+                        }
+                    }
+            }
+
+            combine(
+                sourceManager.isInitialized,
+                observeSpotlightSources(sourceManager, sourcePreferences),
+                libraryPreferences.librarySpotlightSourceId().changes(),
+                refreshTick,
+            ) { initialized, sources, configuredSourceId, _ ->
+                Triple(initialized, sources, configuredSourceId)
+            }.collectLatest { (initialized, sources, configuredSourceId) ->
+                val favorites = latestFavorites.value
+                val favIds = favorites.map { it.manga.id }.toImmutableSet()
+
+                if (!initialized) {
+                    send(
+                        SpotlightCoordinatorState(
+                            mode = LibrarySpotlightMode.EXTENSION_SPOTLIGHT,
+                            sourceId = configuredSourceId,
+                            sources = sources,
+                            favoriteIds = favIds,
+                            uiState = LibrarySpotlightUiState.Loading("Extensions"),
+                        ),
+                    )
+                    return@collectLatest
+                }
+
+                val activeOption = sources.firstOrNull { it.id == configuredSourceId } ?: sources.firstOrNull()
+                if (activeOption == null) {
+                    send(
+                        SpotlightCoordinatorState(
+                            mode = LibrarySpotlightMode.EXTENSION_SPOTLIGHT,
+                            sourceId = -1L,
+                            sources = sources,
+                            favoriteIds = favIds,
+                            uiState = LibrarySpotlightUiState.Error(
+                                sourceName = "Extensions",
+                                message = "No enabled online extensions available.",
+                            ),
+                        ),
+                    )
+                    return@collectLatest
+                }
+
+                val catalogueSource = sourceManager.get(activeOption.id) as? CatalogueSource
+                if (catalogueSource == null) {
+                    send(
+                        SpotlightCoordinatorState(
+                            mode = LibrarySpotlightMode.EXTENSION_SPOTLIGHT,
+                            sourceId = activeOption.id,
+                            sources = sources,
+                            favoriteIds = favIds,
+                            uiState = LibrarySpotlightUiState.Error(
+                                sourceName = activeOption.name,
+                                message = "Selected extension does not support browsing.",
+                            ),
+                        ),
+                    )
+                    return@collectLatest
+                }
+
+                val force = forceNextExtensionFetch
+                forceNextExtensionFetch = false
+
+                val cached = if (!force) {
+                    LibrarySpotlightEngine.getCachedExtensionSpotlightForManga(catalogueSource.id, favorites)
+                } else {
+                    null
+                }
+                if (cached != null) {
+                    send(
+                        SpotlightCoordinatorState(
+                            mode = LibrarySpotlightMode.EXTENSION_SPOTLIGHT,
+                            sourceId = activeOption.id,
+                            sources = sources,
+                            favoriteIds = favIds,
+                            uiState = LibrarySpotlightUiState.Ready(cached),
+                        ),
+                    )
+                    return@collectLatest
+                }
+
+                val previousReady = (mutableState.value.uiState as? LibrarySpotlightUiState.Ready)?.data
+                send(
+                    SpotlightCoordinatorState(
+                        mode = LibrarySpotlightMode.EXTENSION_SPOTLIGHT,
+                        sourceId = activeOption.id,
+                        sources = sources,
+                        favoriteIds = favIds,
+                        uiState = LibrarySpotlightUiState.Loading(
+                            sourceName = activeOption.name,
+                            previous = previousReady?.takeIf { it.sourceId == activeOption.id },
+                        ),
+                    ),
+                )
+
+                try {
+                    val data = LibrarySpotlightEngine.loadExtensionSpotlightForManga(
+                        source = catalogueSource,
+                        favorites = favorites,
+                        networkToLocalManga = networkToLocalManga,
+                        forceRefresh = force,
+                    )
+                    send(
+                        SpotlightCoordinatorState(
+                            mode = LibrarySpotlightMode.EXTENSION_SPOTLIGHT,
+                            sourceId = activeOption.id,
+                            sources = sources,
+                            favoriteIds = latestFavorites.value.map { it.manga.id }.toImmutableSet(),
+                            uiState = LibrarySpotlightUiState.Ready(data),
+                        ),
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    val fallbackCache = LibrarySpotlightEngine.getCachedExtensionSpotlightForManga(
+                        sourceId = catalogueSource.id,
+                        favorites = favorites,
+                    )
+                    send(
+                        SpotlightCoordinatorState(
+                            mode = LibrarySpotlightMode.EXTENSION_SPOTLIGHT,
+                            sourceId = activeOption.id,
+                            sources = sources,
+                            favoriteIds = latestFavorites.value.map { it.manga.id }.toImmutableSet(),
+                            uiState = LibrarySpotlightUiState.Error(
+                                sourceName = activeOption.name,
+                                message = e.message ?: "Failed to load spotlight",
+                                cached = fallbackCache,
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun setMode(mode: LibrarySpotlightMode) {
+        libraryPreferences.librarySpotlightMode().set(mode)
+    }
+
+    fun selectSource(sourceId: Long) {
+        libraryPreferences.librarySpotlightSourceId().set(sourceId)
+    }
+
+    fun refresh() {
+        val current = mutableState.value
+        if (current.mode == LibrarySpotlightMode.EXTENSION_SPOTLIGHT && current.sourceId > 0L) {
+            LibrarySpotlightEngine.invalidateSource(current.sourceId)
+            forceNextExtensionFetch = true
+        }
+        refreshTick.value += 1L
+    }
+
+    fun enrichHero(manga: Manga) {
+        if (!manga.genre.isNullOrEmpty() || manga.source <= 0L) return
+        val source = sourceManager.get(manga.source) as? CatalogueSource ?: return
+        scope.launchIO {
+            val enriched = LibrarySpotlightEngine.enrichHeroGenres(source, manga)
+            if (enriched.genre.isNullOrEmpty()) return@launchIO
+            mutableState.update { current ->
+                val ready = current.uiState as? LibrarySpotlightUiState.Ready ?: return@update current
+                current.copy(
+                    uiState = LibrarySpotlightUiState.Ready(
+                        LibrarySpotlightEngine.applyHeroDetails(ready.data, enriched),
+                    ),
+                )
+            }
+        }
+    }
+
+    fun toggleFavorite(manga: Manga) {
+        scope.launchIO {
+            val currentlyFav = manga.id in mutableState.value.favoriteIds || manga.favorite
+            if (currentlyFav) {
+                updateManga.awaitUpdateFavorite(manga.id, false)
+            } else {
+                val updated = updateManga.awaitUpdateFavorite(manga.id, true)
+                if (!updated) return@launchIO
+                val categories = getCategories.await().filterNot { it.isSystemCategory }
+                val defaultCatId = libraryPreferences.defaultCategory().get().toLong()
+                val targetCategories = if (defaultCatId > 0L && categories.any { it.id == defaultCatId }) {
+                    listOf(defaultCatId)
+                } else {
+                    emptyList()
+                }
+                setMangaCategories.await(manga.id, targetCategories)
+            }
+        }
+    }
+}

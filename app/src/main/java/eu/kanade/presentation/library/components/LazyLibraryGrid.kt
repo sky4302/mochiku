@@ -28,6 +28,20 @@ internal fun LazyLibraryGrid(
     )
 }
 
+internal fun LazyGridScope.spotlightHeaderItem(
+    content: (@androidx.compose.runtime.Composable () -> Unit)?,
+) {
+    if (content != null) {
+        item(
+            key = "library_spotlight_header",
+            span = { GridItemSpan(maxLineSpan) },
+            contentType = { "library_spotlight_header" },
+        ) {
+            content()
+        }
+    }
+}
+
 internal fun LazyGridScope.globalSearchItem(
     searchQuery: String?,
     onGlobalSearchClicked: () -> Unit,

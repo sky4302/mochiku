@@ -411,6 +411,7 @@ private fun ColumnScope.DisplayPage(
         label = stringResource(MR.strings.action_display_show_number_of_items),
         pref = screenModel.libraryPreferences.categoryNumberOfItems(),
     )
+    LibrarySpotlightSettingsSection(libraryPreferences = screenModel.libraryPreferences)
 }
 
 // SY -->

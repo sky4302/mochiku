@@ -83,6 +83,18 @@ class LibraryPreferences(
         false,
     )
 
+    // KMK -->
+    fun librarySpotlightMode() = preferenceStore.getEnum(
+        "pref_library_spotlight_mode",
+        LibrarySpotlightMode.OFF,
+    )
+
+    fun librarySpotlightSourceId() = preferenceStore.getLong(
+        "pref_library_spotlight_source_id",
+        -1L,
+    )
+    // KMK <--
+
     fun markDuplicateReadChapterAsRead() = preferenceStore.getStringSet("mark_duplicate_read_chapter_read", emptySet())
 
     // region Filter
@@ -259,6 +271,14 @@ class LibraryPreferences(
         Download,
         Disabled,
     }
+
+    // KMK -->
+    enum class LibrarySpotlightMode {
+        OFF,
+        LIBRARY_PICKS,
+        EXTENSION_SPOTLIGHT,
+    }
+    // KMK <--
 
     // SY -->
 
