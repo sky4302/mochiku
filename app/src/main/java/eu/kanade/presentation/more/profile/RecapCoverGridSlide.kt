@@ -3,6 +3,7 @@ package eu.kanade.presentation.more.profile
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -11,17 +12,23 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,6 +61,11 @@ private const val GRID_COLS = 3
 private const val GRID_ROWS = 4
 private const val HERO_TILE_INDEX = 4 // Center tile (row 1, col 1)
 
+private const val FULL_MASONRY_ROWS = 5
+private const val FULL_MASONRY_COLS = 5
+private const val FULL_HERO_ROW = 2
+private const val FULL_HERO_COL = 2
+
 /** Builds all 12 tiles for the tilted cover grid with hero #1 reserved for [HERO_TILE_INDEX]. */
 internal fun buildCoverGridTiles(data: MochikuRecapData): List<MochikuMangaStat> {
     val hero = data.heroManga ?: return emptyList()
@@ -68,9 +80,20 @@ internal fun buildCoverGridTiles(data: MochikuRecapData): List<MochikuMangaStat>
     }
 }
 
+private fun buildFullBleedMasonryTiles(baseTiles: List<MochikuMangaStat>): List<MochikuMangaStat> {
+    if (baseTiles.isEmpty()) return emptyList()
+    val hero = baseTiles[HERO_TILE_INDEX]
+    val runners = baseTiles.filterIndexed { index, _ -> index != HERO_TILE_INDEX }.ifEmpty { listOf(hero) }
+    val heroCellIdx = FULL_HERO_ROW * FULL_MASONRY_COLS + FULL_HERO_COL
+    var cursor = 0
+    return List(FULL_MASONRY_ROWS * FULL_MASONRY_COLS) { idx ->
+        if (idx == heroCellIdx) hero else runners[cursor++ % runners.size]
+    }
+}
+
 /**
- * -28deg panning masonry cover grid that fades surrounding tiles and un-rotates the #1 cover
- * into the centered spotlight.
+ * Full-screen -20deg panning brick-masonry cover wall that fades surrounding tiles and un-rotates
+ * the #1 cover into the centered spotlight.
  */
 @Composable
 internal fun RecapCoverGridSlide(data: MochikuRecapData) {
@@ -81,7 +104,7 @@ internal fun RecapCoverGridSlide(data: MochikuRecapData) {
 
     val panProgress = remember(hero?.mangaId) { Animatable(0f) }
     val surroundAlpha = remember(hero?.mangaId) { Animatable(1f) }
-    val gridRotation = remember(hero?.mangaId) { Animatable(-28f) }
+    val gridRotation = remember(hero?.mangaId) { Animatable(-20f) }
     val heroScale = remember(hero?.mangaId) { Animatable(1f) }
     var spotlightReady by remember(hero?.mangaId) { mutableStateOf(hero == null) }
 
@@ -90,60 +113,68 @@ internal fun RecapCoverGridSlide(data: MochikuRecapData) {
         spotlightReady = false
         panProgress.snapTo(0f)
         surroundAlpha.snapTo(1f)
-        gridRotation.snapTo(-28f)
+        gridRotation.snapTo(-20f)
         heroScale.snapTo(1f)
 
-        // Phase 0: Slow diagonal pan across tilted covers
-        panProgress.animateTo(1f, tween(durationMillis = 1100, easing = FastOutSlowInEasing))
-        // Phase 1: Fade surroundings, un-rotate to 0deg, and zoom hero cover
-        launch { surroundAlpha.animateTo(0f, tween(durationMillis = 550, easing = FastOutSlowInEasing)) }
-        launch { gridRotation.animateTo(0f, tween(durationMillis = 700, easing = FastOutSlowInEasing)) }
-        heroScale.animateTo(1.85f, tween(durationMillis = 700, easing = FastOutSlowInEasing))
+        // Phase 0: Slow diagonal pan across oversized full-bleed masonry covers
+        panProgress.animateTo(1f, tween(durationMillis = 1250, easing = FastOutSlowInEasing))
+        // Phase 1: Fade surroundings, un-rotate to 0deg, and zoom hero cover cleanly
+        launch { surroundAlpha.animateTo(0f, tween(durationMillis = 560, easing = FastOutSlowInEasing)) }
+        launch { gridRotation.animateTo(0f, tween(durationMillis = 760, easing = FastOutSlowInEasing)) }
+        heroScale.animateTo(1.24f, tween(durationMillis = 760, easing = FastOutSlowInEasing))
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         spotlightReady = true
     }
 
-    val gridTiles = remember(data.topMangaList, hero?.mangaId) {
-        buildCoverGridTiles(data)
+    val masonryTiles = remember(data.topMangaList, hero?.mangaId) {
+        buildFullBleedMasonryTiles(buildCoverGridTiles(data))
     }
 
     if (hero == null) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.systemBars)
+                .padding(horizontal = 24.dp, vertical = 72.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(180.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(colorScheme.surfaceContainer)
-                    .border(1.5.dp, colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(24.dp)),
-                contentAlignment = Alignment.Center,
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Image(
-                        painter = painterResource(R.drawable.komikku),
-                        contentDescription = "Mochiku Logo",
-                        modifier = Modifier.size(64.dp).clip(CircleShape),
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = "Mochiku Manga",
-                        fontSize = 13.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        color = colorScheme.onBackground,
-                    )
+                Box(
+                    modifier = Modifier
+                        .size(180.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(colorScheme.surfaceContainer)
+                        .border(1.5.dp, colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(24.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Image(
+                            painter = painterResource(R.drawable.komikku),
+                            contentDescription = "Mochiku Logo",
+                            modifier = Modifier.size(64.dp).clip(CircleShape),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "Mochiku Manga",
+                            fontSize = 13.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            color = colorScheme.onBackground,
+                        )
+                    }
                 }
+                Text(
+                    text = "Every panel, every story, devoured.",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colorScheme.onBackground.copy(alpha = 0.75f),
+                    textAlign = TextAlign.Center,
+                )
             }
-            Text(
-                text = "Every panel, every story, devoured.",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                color = colorScheme.onBackground.copy(alpha = 0.75f),
-                textAlign = TextAlign.Center,
-            )
         }
         return
     }
@@ -153,58 +184,42 @@ internal fun RecapCoverGridSlide(data: MochikuRecapData) {
             .fillMaxSize()
             .clipToBounds(),
     ) {
-        // Intro caption before spotlight settles
-        if (!spotlightReady) {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(bottom = 12.dp)
-                    .graphicsLayer { alpha = surroundAlpha.value },
-            ) {
-                Text(
-                    text = "You might recognize this!",
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Black,
-                    color = colorScheme.onBackground,
-                )
-                Text(
-                    text = "hmm, which series...",
-                    fontSize = 14.sp,
-                    fontFamily = FontFamily.Monospace,
-                    color = colorScheme.onBackground.copy(alpha = 0.65f),
-                )
-            }
-        }
-
-        // Tilted panning cover grid centered on HERO_TILE_INDEX
+        // Full-bleed oversized brick masonry grid centered on (FULL_HERO_ROW, FULL_HERO_COL)
         Box(
             modifier = Modifier
                 .align(Alignment.Center)
+                .wrapContentSize(unbounded = true, align = Alignment.Center)
                 .graphicsLayer {
                     rotationZ = gridRotation.value
                     val panFade = surroundAlpha.value
-                    translationX = (-26f + 52f * panProgress.value) * panFade
-                    translationY = (20f - 40f * panProgress.value) * panFade
+                    translationX = (-34f + 62f * panProgress.value) * panFade
+                    translationY = (28f - 54f * panProgress.value) * panFade
                 },
             contentAlignment = Alignment.Center,
         ) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                for (row in 0 until GRID_ROWS) {
+                for (row in 0 until FULL_MASONRY_ROWS) {
+                    val rowBrickOffset = when {
+                        row == FULL_HERO_ROW -> 0.dp
+                        row % 2 == 1 -> 48.dp
+                        else -> (-44).dp
+                    }
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.offset(x = rowBrickOffset),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        for (col in 0 until GRID_COLS) {
-                            val tileIdx = row * GRID_COLS + col
-                            val isHeroTile = tileIdx == HERO_TILE_INDEX
-                            val tileStat = gridTiles.getOrNull(tileIdx)
+                        for (col in 0 until FULL_MASONRY_COLS) {
+                            val tileIdx = row * FULL_MASONRY_COLS + col
+                            val isHeroTile = row == FULL_HERO_ROW && col == FULL_HERO_COL
+                            val tileStat = masonryTiles.getOrNull(tileIdx)
 
                             Box(
                                 modifier = Modifier
-                                    .size(98.dp)
+                                    .size(width = 160.dp, height = 144.dp)
                                     .graphicsLayer {
                                         alpha = if (isHeroTile) 1f else surroundAlpha.value
                                         if (isHeroTile) {
@@ -212,28 +227,28 @@ internal fun RecapCoverGridSlide(data: MochikuRecapData) {
                                             scaleY = heroScale.value
                                         }
                                     }
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(RoundedCornerShape(26.dp))
                                     .background(
                                         if (isHeroTile) {
                                             colorScheme.surfaceContainer
                                         } else {
-                                            colorScheme.surfaceContainer.copy(alpha = 0.50f)
+                                            colorScheme.surfaceContainer.copy(alpha = 0.55f)
                                         },
                                     )
                                     .border(
-                                        width = if (isHeroTile) 1.5.dp else 1.dp,
+                                        width = if (isHeroTile && spotlightReady) 2.dp else 1.5.dp,
                                         color = if (isHeroTile && spotlightReady) {
-                                            colorScheme.primary.copy(alpha = 0.7f)
+                                            colorScheme.primary.copy(alpha = 0.8f)
                                         } else {
                                             colorScheme.outlineVariant.copy(alpha = 0.45f)
                                         },
-                                        shape = RoundedCornerShape(16.dp),
+                                        shape = RoundedCornerShape(26.dp),
                                     ),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 if (tileStat?.cover != null) {
                                     val req = remember(tileStat.cover) {
-                                        ImageRequest.Builder(context).data(tileStat.cover).size(160).build()
+                                        ImageRequest.Builder(context).data(tileStat.cover).size(260).build()
                                     }
                                     AsyncImage(
                                         model = req,
@@ -246,12 +261,41 @@ internal fun RecapCoverGridSlide(data: MochikuRecapData) {
                                         imageVector = Icons.Outlined.AutoStories,
                                         contentDescription = null,
                                         tint = colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(34.dp),
+                                        modifier = Modifier.size(38.dp),
                                     )
                                 }
                             }
                         }
                     }
+                }
+            }
+        }
+
+        // Intro caption before spotlight settles
+        if (!spotlightReady) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = colorScheme.surface.copy(alpha = 0.78f),
+                border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .windowInsetsPadding(WindowInsets.systemBars)
+                    .padding(start = 24.dp, end = 24.dp, bottom = 36.dp)
+                    .graphicsLayer { alpha = surroundAlpha.value },
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text(
+                        text = "hmm, you might recognize this...",
+                        fontSize = 12.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = colorScheme.onSurface.copy(alpha = 0.72f),
+                    )
+                    Text(
+                        text = "Which one...",
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Black,
+                        color = colorScheme.onSurface,
+                    )
                 }
             }
         }
@@ -264,21 +308,23 @@ internal fun RecapCoverGridSlide(data: MochikuRecapData) {
                 color = colorScheme.onBackground,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 8.dp),
+                    .windowInsetsPadding(WindowInsets.systemBars)
+                    .padding(top = 74.dp),
             )
 
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(bottom = 8.dp),
+                    .windowInsetsPadding(WindowInsets.systemBars)
+                    .padding(horizontal = 24.dp, vertical = 36.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
                     text = hero.title,
-                    fontSize = 20.sp,
-                    lineHeight = 25.sp,
+                    fontSize = 22.sp,
+                    lineHeight = 26.sp,
                     fontWeight = FontWeight.Black,
                     color = colorScheme.onBackground,
                     textAlign = TextAlign.Center,

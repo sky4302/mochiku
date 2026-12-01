@@ -5,13 +5,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -33,7 +28,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
@@ -151,8 +145,6 @@ fun MochikuStoryRecapDialog(
         val onBackgroundColor = colorScheme.onBackground
         val dotColor = mochikuDotColor(surfaceColor = backgroundColor, onBackgroundColor = onBackgroundColor)
         val isDarkTheme = backgroundColor.luminance() < 0.5f
-        val rightWatermarkColor = onBackgroundColor.copy(alpha = if (isDarkTheme) 0.12f else 0.08f)
-        val marqueeWatermarkColor = onBackgroundColor.copy(alpha = if (isDarkTheme) 0.11f else 0.075f)
 
         Box(
             modifier = Modifier
@@ -163,43 +155,14 @@ fun MochikuStoryRecapDialog(
         ) {
             val data = recapData
 
-            // Watermark layer: giant vertical right-edge MOCHIKU on card verify, marquee during slides
-            AnimatedContent(
-                targetState = isCardVerified,
-                transitionSpec = {
-                    fadeIn(tween(450, easing = FastOutSlowInEasing))
-                        .togetherWith(fadeOut(tween(320, easing = FastOutSlowInEasing)))
-                },
-                label = "watermarkStage",
-            ) { verified ->
-                if (!verified) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        RightEdgeBrandWatermark(
-                            text = "MOCHIKU",
-                            color = rightWatermarkColor,
-                            fontSize = 148.sp,
-                            letterSpacing = 8.sp,
-                            modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .offset(x = 34.dp),
-                        )
-                    }
-                } else {
-                    val watermarkLabel = if (data == null) {
-                        "MOCHIKU"
-                    } else {
-                        when (currentSlide) {
-                            1 -> data.periodDisplayTitle.uppercase(Locale.ENGLISH)
-                            2 -> (data.favoriteWeekday ?: data.periodDisplayTitle).uppercase(Locale.ENGLISH)
-                            else -> "MOCHIKU"
-                        }
-                    }
-                    RecapWatermarkMarquee(
-                        text = watermarkLabel,
-                        color = marqueeWatermarkColor,
-                    )
-                }
-            }
+            // Per-section animated monochrome word watermark layer
+            RecapSectionBackground(
+                isCardVerified = isCardVerified,
+                currentSlide = currentSlide,
+                data = data,
+                onBackgroundColor = onBackgroundColor,
+                isDarkTheme = isDarkTheme,
+            )
 
             // Cached Mochy-style dot-matrix texture
             Spacer(
@@ -334,7 +297,70 @@ fun MochikuStoryRecapDialog(
                                 )
                             }
 
-                            // Top Chrome: Hairline Monochrome Progress + Docked Avatar + Title
+                            // Scene Content with Video-Reel Crossfade & Scale Cuts
+                            AnimatedContent(
+                                targetState = currentSlide,
+                                modifier = Modifier.fillMaxSize(),
+                                transitionSpec = {
+                                    (
+                                        fadeIn(tween(450, easing = FastOutSlowInEasing)) +
+                                            scaleIn(
+                                                initialScale = 0.96f,
+                                                animationSpec = tween(450, easing = FastOutSlowInEasing),
+                                            )
+                                        )
+                                        .togetherWith(fadeOut(tween(280, easing = FastOutSlowInEasing)))
+                                },
+                                label = "recapSceneTransition",
+                            ) { targetSlide ->
+                                if (targetSlide == 3 || targetSlide == 4) {
+                                    when (targetSlide) {
+                                        3 -> RecapRouletteSlide(loadedData)
+                                        else -> RecapCoverGridSlide(loadedData)
+                                    }
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .windowInsetsPadding(WindowInsets.systemBars)
+                                            .padding(horizontal = 24.dp, vertical = 72.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        when (targetSlide) {
+                                            0 -> SlideJourney(
+                                                username,
+                                                photoPath,
+                                                joinedDate,
+                                                loadedData.allTimeDurationMs,
+                                            )
+                                            1 -> SlideMonthProgress(
+                                                periodTitle = loadedData.periodDisplayTitle,
+                                                isYearMode = loadedData.isYearMode,
+                                                chaptersRead = loadedData.monthChaptersRead,
+                                            )
+                                            2 -> SlideFavoriteWeekday(loadedData)
+                                            5 -> SlideMilestoneChapters(loadedData)
+                                            6 -> RecapThermalReceiptSlide(
+                                                username = username,
+                                                cardNumber = cardNumber,
+                                                data = loadedData,
+                                                onContinue = ::advanceSlide,
+                                            )
+                                            7 -> SlideConclusion(
+                                                username = username,
+                                                cardNumber = cardNumber,
+                                                joinedDate = joinedDate,
+                                                periodTitle = loadedData.periodDisplayTitle,
+                                                photoPath = photoPath,
+                                                recentStamps = recentStamps,
+                                                onFinish = onDismissRequest,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Top Chrome drawn above scene content so progress bars & Close stay legible on full-bleed slides
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -422,63 +448,6 @@ fun MochikuStoryRecapDialog(
                                             imageVector = Icons.Outlined.Close,
                                             contentDescription = "Close",
                                             tint = onBackgroundColor,
-                                        )
-                                    }
-                                }
-                            }
-
-                            // Scene Content with Video-Reel Crossfade & Scale Cuts
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .windowInsetsPadding(WindowInsets.systemBars)
-                                    .padding(horizontal = 24.dp, vertical = 72.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                AnimatedContent(
-                                    targetState = currentSlide,
-                                    transitionSpec = {
-                                        (
-                                            fadeIn(tween(450, easing = FastOutSlowInEasing)) +
-                                                scaleIn(
-                                                    initialScale = 0.96f,
-                                                    animationSpec = tween(450, easing = FastOutSlowInEasing),
-                                                )
-                                            )
-                                            .togetherWith(fadeOut(tween(280, easing = FastOutSlowInEasing)))
-                                    },
-                                    label = "recapSceneTransition",
-                                ) { targetSlide ->
-                                    when (targetSlide) {
-                                        0 -> SlideJourney(
-                                            username,
-                                            photoPath,
-                                            joinedDate,
-                                            loadedData.allTimeDurationMs,
-                                        )
-                                        1 -> SlideMonthProgress(
-                                            periodTitle = loadedData.periodDisplayTitle,
-                                            isYearMode = loadedData.isYearMode,
-                                            chaptersRead = loadedData.monthChaptersRead,
-                                        )
-                                        2 -> SlideFavoriteWeekday(loadedData)
-                                        3 -> RecapRouletteSlide(loadedData)
-                                        4 -> RecapCoverGridSlide(loadedData)
-                                        5 -> SlideMilestoneChapters(loadedData)
-                                        6 -> RecapThermalReceiptSlide(
-                                            username = username,
-                                            cardNumber = cardNumber,
-                                            data = loadedData,
-                                            onContinue = ::advanceSlide,
-                                        )
-                                        7 -> SlideConclusion(
-                                            username = username,
-                                            cardNumber = cardNumber,
-                                            joinedDate = joinedDate,
-                                            periodTitle = loadedData.periodDisplayTitle,
-                                            photoPath = photoPath,
-                                            recentStamps = recentStamps,
-                                            onFinish = onDismissRequest,
                                         )
                                     }
                                 }
@@ -702,49 +671,6 @@ private fun RecapCardVerifyStage(
                     }
                 }
             }
-        }
-    }
-}
-
-/** GPU-accelerated scrolling watermark marquee rendered at ultra-low monochrome alpha. */
-@Composable
-private fun RecapWatermarkMarquee(
-    text: String,
-    color: Color,
-) {
-    val transition = rememberInfiniteTransition(label = "watermarkTransition")
-    val drift by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 16_000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "watermarkDrift",
-    )
-    val repeated = remember(text) { List(6) { text }.joinToString("   ") }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(vertical = 48.dp),
-        verticalArrangement = Arrangement.SpaceEvenly,
-    ) {
-        for (row in 0 until 4) {
-            val dir = if (row % 2 == 0) -1f else 1f
-            Text(
-                text = repeated,
-                fontSize = 68.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Monospace,
-                letterSpacing = 4.sp,
-                color = color,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.graphicsLayer {
-                    translationX = dir * (drift * 360f - 180f)
-                },
-            )
         }
     }
 }

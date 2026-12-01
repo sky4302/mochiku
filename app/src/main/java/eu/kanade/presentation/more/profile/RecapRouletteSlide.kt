@@ -1,6 +1,7 @@
 package eu.kanade.presentation.more.profile
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -12,16 +13,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.CollectionsBookmark
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -51,8 +57,12 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 private const val ROULETTE_SLOT_COUNT = 12
+private const val CASCADE_STRIP_SIZE = 16
+private const val CASCADE_WINNER_INDEX = 2
 
 /** Builds the roulette cover strip with #1 reserved for landing slot 0 when multiple series exist. */
 internal fun buildRouletteSlots(
@@ -66,8 +76,48 @@ internal fun buildRouletteSlots(
     }
 }
 
+private fun buildVisualCascadeSlots(baseSlots: List<MochikuMangaStat>): List<MochikuMangaStat> {
+    if (baseSlots.isEmpty()) return emptyList()
+    val hero = baseSlots[0]
+    val runners = baseSlots.drop(1).ifEmpty { listOf(hero) }
+    var cursor = 0
+    return List(CASCADE_STRIP_SIZE) { idx ->
+        if (idx == CASCADE_WINNER_INDEX) hero else runners[cursor++ % runners.size]
+    }
+}
+
+/** Masked bottom-up kinetic line reveal used for staggered typography beats. */
+@Composable
+private fun MaskedLineReveal(
+    delayMs: Int,
+    content: @Composable () -> Unit,
+) {
+    val reveal = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay(delayMs.toLong())
+        reveal.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 580, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)),
+        )
+    }
+    Box(modifier = Modifier.clipToBounds()) {
+        Box(
+            modifier = Modifier.graphicsLayer {
+                val t = reveal.value
+                alpha = t.coerceIn(0f, 1f)
+                translationY = (1f - t) * size.height * 1.05f
+                val s = 0.96f + 0.04f * t
+                scaleX = s
+                scaleY = s
+            },
+        ) {
+            content()
+        }
+    }
+}
+
 /**
- * Decelerating circular cover roulette that locks onto the user's #1 series with ripple rings.
+ * Full-screen edge-to-edge circular cover cascade roulette that decelerates onto the #1 series.
  */
 @Composable
 internal fun RecapRouletteSlide(data: MochikuRecapData) {
@@ -88,10 +138,10 @@ internal fun RecapRouletteSlide(data: MochikuRecapData) {
         spinProgress.snapTo(0f)
         ripple1.snapTo(0f)
         ripple2.snapTo(0f)
-        delay(220)
+        delay(160)
         spinProgress.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 1450, easing = FastOutSlowInEasing),
+            animationSpec = tween(durationMillis = 1750, easing = CubicBezierEasing(0.12f, 0.9f, 0.18f, 1f)),
         )
         isLocked = true
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -104,10 +154,20 @@ internal fun RecapRouletteSlide(data: MochikuRecapData) {
         }
     }
 
-    val otherAlpha by animateFloatAsState(
-        targetValue = if (isLocked) 0f else 0.72f,
+    val heroLockScale by animateFloatAsState(
+        targetValue = if (isLocked) 1.12f else 0.98f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = 360f),
+        label = "rouletteHeroScale",
+    )
+    val neighborAlpha by animateFloatAsState(
+        targetValue = if (isLocked) 0.58f else 0.88f,
         animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
-        label = "rouletteOtherAlpha",
+        label = "rouletteNeighborAlpha",
+    )
+    val neighborScale by animateFloatAsState(
+        targetValue = if (isLocked) 0.90f else 0.94f,
+        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+        label = "rouletteNeighborScale",
     )
     val badgeScale by animateFloatAsState(
         targetValue = if (isLocked) 1f else 0f,
@@ -116,44 +176,213 @@ internal fun RecapRouletteSlide(data: MochikuRecapData) {
     )
 
     val roulettePool = remember(data.topMangaList) {
-        buildRouletteSlots(data)
+        buildVisualCascadeSlots(buildRouletteSlots(data))
     }
 
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Right half: Full-height edge-to-edge spinning cascade reel
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .fillMaxWidth(0.50f)
+                .fillMaxHeight()
+                .clipToBounds(),
+            contentAlignment = Alignment.Center,
         ) {
-            Column(
-                modifier = Modifier.weight(1.1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                PptxBuildIn(index = 0) {
+            if (roulettePool.isEmpty() || hero == null) {
+                Box(
+                    modifier = Modifier
+                        .size(118.dp)
+                        .clip(CircleShape)
+                        .background(colorScheme.surfaceContainerHighest)
+                        .border(1.5.dp, colorScheme.outlineVariant.copy(alpha = 0.5f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.CollectionsBookmark,
+                        contentDescription = null,
+                        tint = colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(38.dp),
+                    )
+                }
+            } else {
+                val stepPx = with(density) { 140.dp.toPx() }
+                val waveAmpPx = with(density) { 14.dp.toPx() }
+                val baseRestOffsetPx = with(density) { (-12).dp.toPx() }
+                val travelSlots = 10f
+
+                roulettePool.forEachIndexed { index, item ->
+                    val isWinner = index == CASCADE_WINNER_INDEX
+                    val itemOffsetYPx =
+                        (index - CASCADE_WINNER_INDEX - (1f - spinProgress.value) * travelSlots) * stepPx + baseRestOffsetPx
+                    val cascadeXPx = sin((itemOffsetYPx / stepPx) * 1.15f + 0.4f) * waveAmpPx +
+                        with(density) { (if (isWinner) -4 else 6).dp.toPx() }
+                    val itemAlpha = if (isWinner) 1f else neighborAlpha
+                    val itemScale = if (isWinner) heroLockScale else neighborScale
+
+                    Box(
+                        modifier = Modifier
+                            .graphicsLayer {
+                                translationX = cascadeXPx
+                                translationY = itemOffsetYPx
+                                scaleX = itemScale
+                                scaleY = itemScale
+                                alpha = itemAlpha
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        // Ripple rings centered tightly behind the locked winner circle
+                        if (isWinner && isLocked) {
+                            listOf(ripple1.value, ripple2.value).forEach { r ->
+                                if (r in 0.01f..0.99f) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(126.dp)
+                                            .graphicsLayer {
+                                                val s = 1f + r * 0.85f
+                                                scaleX = s
+                                                scaleY = s
+                                                alpha = (1f - r) * 0.45f
+                                            }
+                                            .border(1.5.dp, colorScheme.onBackground, CircleShape),
+                                    )
+                                }
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(118.dp)
+                                .clip(CircleShape)
+                                .background(colorScheme.surfaceContainerHighest)
+                                .border(
+                                    width = if (isWinner && isLocked) 3.dp else 1.5.dp,
+                                    color = if (isWinner && isLocked) {
+                                        colorScheme.primary
+                                    } else {
+                                        colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                    },
+                                    shape = CircleShape,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (item.cover != null) {
+                                val req = remember(item.cover) {
+                                    ImageRequest.Builder(context).data(item.cover).size(260).build()
+                                }
+                                AsyncImage(
+                                    model = req,
+                                    contentDescription = item.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Outlined.Book,
+                                    contentDescription = null,
+                                    tint = colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(34.dp),
+                                )
+                            }
+                        }
+
+                        if (isWinner && badgeScale > 0.01f) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = colorScheme.primary,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .graphicsLayer {
+                                        scaleX = badgeScale
+                                        scaleY = badgeScale
+                                        rotationZ = 8f
+                                        translationX = 8f
+                                        translationY = -6f
+                                    },
+                            ) {
+                                Text(
+                                    text = "${hero.chaptersRead} ch",
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Black,
+                                    color = colorScheme.onPrimary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Left half: Counter + staggered "Again / And again." + author + #1 manhwa grouped underneath
+        Column(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .fillMaxWidth(0.52f)
+                .fillMaxHeight()
+                .windowInsetsPadding(WindowInsets.systemBars)
+                .padding(start = 24.dp, end = 8.dp, top = 76.dp, bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(32.dp),
+        ) {
+            if (hero != null) {
+                PptxBuildIn(index = 0, stepDelayMs = 80) {
+                    Column {
+                        Text(
+                            text = "${(spinProgress.value * hero.chaptersRead).roundToInt()}",
+                            fontSize = 62.sp,
+                            lineHeight = 60.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = (-2).sp,
+                            color = colorScheme.onBackground,
+                        )
+                        Text(
+                            text = if (hero.chaptersRead == 1) "chapter" else "chapters",
+                            fontSize = 23.sp,
+                            lineHeight = 26.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = colorScheme.onBackground.copy(alpha = 0.85f),
+                        )
+                    }
+                }
+            }
+
+            Column {
+                MaskedLineReveal(delayMs = 240) {
                     Text(
-                        text = "Again\nand\nagain",
-                        fontSize = 40.sp,
-                        lineHeight = 44.sp,
+                        text = "Again",
+                        fontSize = 32.sp,
+                        lineHeight = 36.sp,
                         fontWeight = FontWeight.Black,
+                        letterSpacing = (-0.5).sp,
+                        color = colorScheme.onBackground,
+                    )
+                }
+                MaskedLineReveal(delayMs = 560) {
+                    Text(
+                        text = "And again.",
+                        fontSize = 32.sp,
+                        lineHeight = 36.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = (-0.5).sp,
                         color = colorScheme.onBackground,
                     )
                 }
 
-                PptxBuildIn(index = 1) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Spacer(Modifier.height(12.dp))
+
+                PptxBuildIn(index = 1, stepDelayMs = 880) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(
                             text = if (data.topAuthor != null) "this author & series.." else "this series..",
-                            fontSize = 19.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                             color = colorScheme.onBackground.copy(alpha = 0.72f),
                         )
                         if (data.topAuthor != null) {
                             Text(
                                 text = data.topAuthor,
-                                fontSize = 18.sp,
+                                fontSize = 16.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = colorScheme.primary,
                                 maxLines = 2,
@@ -162,173 +391,48 @@ internal fun RecapRouletteSlide(data: MochikuRecapData) {
                         }
                     }
                 }
-            }
 
-            // Vertical roulette column on right
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(276.dp)
-                    .clipToBounds(),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (roulettePool.isEmpty() || hero == null) {
-                    Box(
-                        modifier = Modifier
-                            .size(96.dp)
-                            .clip(CircleShape)
-                            .background(colorScheme.surfaceContainerHighest)
-                            .border(1.5.dp, colorScheme.outlineVariant.copy(alpha = 0.5f), CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.CollectionsBookmark,
-                            contentDescription = null,
-                            tint = colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(34.dp),
-                        )
-                    }
-                } else {
-                    val slotStepPx = with(density) { 96.dp.toPx() }
-                    val travelSlots = (ROULETTE_SLOT_COUNT - 2).toFloat()
-
-                    // Ripple rings behind locked center cover
-                    if (isLocked) {
-                        listOf(ripple1.value, ripple2.value).forEach { r ->
-                            if (r in 0.01f..0.99f) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(116.dp)
-                                        .graphicsLayer {
-                                            val s = 1f + r * 0.85f
-                                            scaleX = s
-                                            scaleY = s
-                                            alpha = (1f - r) * 0.45f
-                                        }
-                                        .border(1.5.dp, colorScheme.onBackground, CircleShape),
-                                )
-                            }
+                if (hero != null && isLocked) {
+                    Spacer(Modifier.height(16.dp))
+                    PptxBuildIn(index = 0, stepDelayMs = 60) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.65f))
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = "MOST REVISITED THIS ${data.periodNoun.uppercase()}",
+                                fontSize = 9.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.3.sp,
+                                color = colorScheme.onBackground.copy(alpha = 0.6f),
+                            )
+                            Text(
+                                text = hero.title,
+                                fontSize = 19.sp,
+                                lineHeight = 24.sp,
+                                fontWeight = FontWeight.Black,
+                                color = colorScheme.onBackground,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "${hero.chaptersRead}x Chapters · ${hero.durationFormatted}",
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                color = colorScheme.primary,
+                            )
                         }
                     }
-
-                    roulettePool.forEachIndexed { index, item ->
-                        val isWinner = index == 0
-                        val itemOffsetYPx = (index - (1f - spinProgress.value) * travelSlots) * slotStepPx
-                        val itemAlpha = if (isWinner) 1f else otherAlpha
-                        val itemScale = when {
-                            isWinner && isLocked -> 1.18f
-                            isWinner -> 1.0f
-                            else -> 0.82f
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .graphicsLayer {
-                                    translationY = itemOffsetYPx
-                                    scaleX = itemScale
-                                    scaleY = itemScale
-                                    alpha = itemAlpha
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(96.dp)
-                                    .clip(CircleShape)
-                                    .background(colorScheme.surfaceContainerHighest)
-                                    .border(
-                                        width = if (isWinner && isLocked) 2.5.dp else 1.5.dp,
-                                        color = if (isWinner && isLocked) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.5f),
-                                        shape = CircleShape,
-                                    ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (item.cover != null) {
-                                    val req = remember(item.cover) {
-                                        ImageRequest.Builder(context).data(item.cover).size(220).build()
-                                    }
-                                    AsyncImage(
-                                        model = req,
-                                        contentDescription = item.title,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Book,
-                                        contentDescription = null,
-                                        tint = colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(30.dp),
-                                    )
-                                }
-                            }
-
-                            if (isWinner && badgeScale > 0.01f) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = colorScheme.primary,
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .graphicsLayer {
-                                            scaleX = badgeScale
-                                            scaleY = badgeScale
-                                            rotationZ = 8f
-                                            translationX = 10f
-                                            translationY = -8f
-                                        },
-                                ) {
-                                    Text(
-                                        text = "${hero.chaptersRead} ch",
-                                        fontSize = 11.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Black,
-                                        color = colorScheme.onPrimary,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if (hero != null && isLocked) {
-            PptxBuildIn(index = 0, stepDelayMs = 80) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                } else if (hero == null) {
+                    Spacer(Modifier.height(16.dp))
                     Text(
-                        text = "MOST REVISITED THIS ${data.periodNoun.uppercase()}",
-                        fontSize = 10.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.4.sp,
-                        color = colorScheme.onBackground.copy(alpha = 0.6f),
-                    )
-                    Text(
-                        text = hero.title,
-                        fontSize = 22.sp,
-                        lineHeight = 27.sp,
-                        fontWeight = FontWeight.Black,
-                        color = colorScheme.onBackground,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = "${hero.chaptersRead}x Chapters · ${hero.durationFormatted}",
+                        text = "Read a series this ${data.periodNoun} to crown your top pick.",
                         fontSize = 14.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        color = colorScheme.primary,
+                        color = colorScheme.onBackground.copy(alpha = 0.65f),
                     )
                 }
             }
-        } else if (hero == null) {
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "Read a series this ${data.periodNoun} to crown your top pick.",
-                fontSize = 14.sp,
-                color = colorScheme.onBackground.copy(alpha = 0.65f),
-            )
         }
     }
 }
