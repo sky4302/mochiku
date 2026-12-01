@@ -29,10 +29,12 @@ import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.TabOptions
+import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.library.DeleteLibraryMangaDialog
 import eu.kanade.presentation.library.LibrarySettingsDialog
 import eu.kanade.presentation.library.components.LibraryContent
+import eu.kanade.presentation.library.components.LibrarySpotlightHeader
 import eu.kanade.presentation.library.components.LibraryToolbar
 import eu.kanade.presentation.library.components.SyncFavoritesConfirmDialog
 import eu.kanade.presentation.library.components.SyncFavoritesProgressDialog
@@ -47,6 +49,8 @@ import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
 import eu.kanade.tachiyomi.data.sync.SyncDataJob
 import eu.kanade.tachiyomi.ui.browse.source.SourcesScreen
+import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
+import eu.kanade.tachiyomi.ui.browse.source.feed.SourceFeedScreen
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import eu.kanade.tachiyomi.ui.category.CategoryScreen
 import eu.kanade.tachiyomi.ui.home.HomeScreen
@@ -69,10 +73,12 @@ import kotlinx.coroutines.launch
 import mihon.feature.migration.config.MigrationConfigScreen
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.launchIO
+import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.model.LibraryGroup
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.interactor.GetRemoteManga
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
@@ -316,10 +322,20 @@ data object LibraryTab : Tab {
                         onClickManga = { navigator.push(MangaScreen(it)) },
                         spotlightHeader = if (state.spotlight.uiState !is LibrarySpotlightUiState.Hidden) {
                             {
-                                eu.kanade.presentation.library.components.LibrarySpotlightHeader(
+                                LibrarySpotlightHeader(
                                     spotlight = state.spotlight,
                                     onSelectMode = screenModel::setSpotlightMode,
                                     onSelectSource = screenModel::setSpotlightSource,
+                                    onToggleBarSource = screenModel::toggleSpotlightBarSource,
+                                    onOpenSource = { sourceId ->
+                                        val useNewNav = Injekt.get<UiPreferences>().useNewSourceNavigation().get()
+                                        val destination = if (useNewNav) {
+                                            SourceFeedScreen(sourceId)
+                                        } else {
+                                            BrowseSourceScreen(sourceId, GetRemoteManga.QUERY_POPULAR)
+                                        }
+                                        navigator.push(destination)
+                                    },
                                     onRefresh = screenModel::refreshSpotlight,
                                     onClickManga = { manga -> navigator.push(MangaScreen(manga.id)) },
                                     onClickRead = { manga ->
@@ -330,7 +346,7 @@ data object LibraryTab : Tab {
                                                     ReaderActivity.newIntent(context, chapter.mangaId, chapter.id),
                                                 )
                                             } else {
-                                                tachiyomi.core.common.util.lang.withUIContext {
+                                                withUIContext {
                                                     navigator.push(MangaScreen(manga.id))
                                                 }
                                             }

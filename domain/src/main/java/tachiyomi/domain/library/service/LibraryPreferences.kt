@@ -93,6 +93,11 @@ class LibraryPreferences(
         "pref_library_spotlight_source_id",
         -1L,
     )
+
+    fun librarySpotlightPinnedSources() = preferenceStore.getStringSet(
+        "pref_library_spotlight_pinned_sources",
+        emptySet(),
+    )
     // KMK <--
 
     fun markDuplicateReadChapterAsRead() = preferenceStore.getStringSet("mark_duplicate_read_chapter_read", emptySet())

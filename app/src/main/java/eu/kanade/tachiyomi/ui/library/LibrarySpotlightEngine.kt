@@ -48,7 +48,8 @@ import uy.kohesive.injekt.api.get
 import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
 
-private const val SPOTLIGHT_CACHE_TTL_MS = 4L * 60L * 60L * 1000L
+private const val DAY_MS = 24L * 60L * 60L * 1000L
+private const val SPOTLIGHT_CACHE_TTL_MS = 4L * DAY_MS / 6L
 private const val MAX_TASTE_GENRES = 5
 private const val HERO_COUNT = 5
 private const val PICKS_COUNT = 6
@@ -101,6 +102,7 @@ data class SpotlightCoordinatorState(
     val mode: LibrarySpotlightMode = LibrarySpotlightMode.OFF,
     val sourceId: Long = -1L,
     val sources: ImmutableList<SpotlightSourceOption> = persistentListOf(),
+    val pinnedBarSourceIds: ImmutableSet<Long> = persistentSetOf(),
     val favoriteIds: ImmutableSet<Long> = persistentSetOf(),
     val uiState: LibrarySpotlightUiState = LibrarySpotlightUiState.Hidden,
 )
@@ -108,15 +110,22 @@ data class SpotlightCoordinatorState(
 internal fun buildVisibleSpotlightChips(
     sources: List<SpotlightSourceOption>,
     selectedSourceId: Long,
+    pinnedBarIds: Set<Long> = emptySet(),
     limit: Int = 4,
 ): List<SpotlightSourceOption> {
     if (sources.isEmpty() || limit <= 0) return emptyList()
-    val head = sources.take(limit)
-    val selected = sources.firstOrNull { it.id == selectedSourceId }
-    return if (selected != null && head.none { it.id == selected.id }) {
-        listOf(selected) + head.take(limit - 1)
+    val pinned = if (pinnedBarIds.isNotEmpty()) {
+        sources.filter { it.id in pinnedBarIds }
     } else {
-        head
+        emptyList()
+    }
+    val base = if (pinned.isNotEmpty()) pinned else sources.take(limit)
+    val selected = sources.firstOrNull { it.id == selectedSourceId }
+    return when {
+        selected == null -> base
+        base.any { it.id == selected.id } -> base
+        pinned.isNotEmpty() -> listOf(selected) + pinned
+        else -> listOf(selected) + base.take(limit - 1)
     }
 }
 
@@ -157,11 +166,12 @@ internal fun observeSpotlightSources(
 }
 
 /**
- * Extracts ranked genre tastes from library entries, weighting actively read series higher than unread bookmarks.
+ * Extracts ranked genre tastes from library entries using hybrid recency (`lastRead`) + read progress (`readCount`).
  */
 internal fun computeLibraryTasteGenresFromManga(
     favorites: List<LibraryManga>,
     limit: Int = MAX_TASTE_GENRES,
+    nowMs: Long = System.currentTimeMillis(),
 ): List<String> {
     if (favorites.isEmpty() || limit <= 0) return emptyList()
     val weights = LinkedHashMap<String, Int>()
@@ -170,7 +180,16 @@ internal fun computeLibraryTasteGenresFromManga(
     for (entry in favorites) {
         val genres = entry.manga.genre.orEmpty()
         if (genres.isEmpty()) continue
-        val itemWeight = 1 + entry.readCount.coerceIn(0L, 20L).toInt()
+        val baseReadWeight = 1 + entry.readCount.coerceIn(0L, 12L).toInt()
+        val ageMs = if (entry.lastRead > 0L) (nowMs - entry.lastRead).coerceAtLeast(0L) else Long.MAX_VALUE
+        val recencyBonus = when {
+            entry.lastRead <= 0L -> 0
+            ageMs <= 7L * DAY_MS -> 18
+            ageMs <= 30L * DAY_MS -> 10
+            ageMs <= 90L * DAY_MS -> 4
+            else -> 0
+        }
+        val itemWeight = baseReadWeight + recencyBonus
         for (raw in genres) {
             val trimmed = raw.trim()
             if (trimmed.isEmpty()) continue
@@ -189,7 +208,8 @@ internal fun computeLibraryTasteGenresFromManga(
 internal fun computeLibraryTasteGenres(
     favorites: List<LibraryItem>,
     limit: Int = MAX_TASTE_GENRES,
-): List<String> = computeLibraryTasteGenresFromManga(favorites.map { it.libraryManga }, limit)
+    nowMs: Long = System.currentTimeMillis(),
+): List<String> = computeLibraryTasteGenresFromManga(favorites.map { it.libraryManga }, limit, nowMs)
 
 private fun flattenFilters(filters: List<Filter<*>>): List<Filter<*>> {
     val result = ArrayList<Filter<*>>()
@@ -566,8 +586,14 @@ internal class LibrarySpotlightController(
     val state: StateFlow<SpotlightCoordinatorState> = mutableState.asStateFlow()
 
     private val latestFavorites = MutableStateFlow<List<LibraryManga>>(emptyList())
+    private val latestPinnedBarIds = MutableStateFlow(
+        parsePinnedSourceIds(libraryPreferences.librarySpotlightPinnedSources().get()),
+    )
     private val refreshTick = MutableStateFlow(0L)
     private var forceNextExtensionFetch = false
+
+    private fun parsePinnedSourceIds(raw: Set<String>): ImmutableSet<Long> =
+        raw.mapNotNull { it.toLongOrNull() }.toImmutableSet()
 
     init {
         scope.launchIO {
@@ -587,8 +613,15 @@ internal class LibrarySpotlightController(
     }
 
     private fun observeOfflinePicks(): Flow<SpotlightCoordinatorState> {
-        return combine(getLibraryManga.subscribe(), refreshTick) { favorites, tick ->
+        return combine(
+            getLibraryManga.subscribe(),
+            observeSpotlightSources(sourceManager, sourcePreferences),
+            libraryPreferences.librarySpotlightPinnedSources().changes(),
+            refreshTick,
+        ) { favorites, sources, rawPinnedIds, tick ->
             latestFavorites.value = favorites
+            val pinnedIds = parsePinnedSourceIds(rawPinnedIds)
+            latestPinnedBarIds.value = pinnedIds
             val favIds = favorites.map { it.manga.id }.toImmutableSet()
             val data = buildOfflineLibrarySpotlightFromManga(
                 favorites = favorites,
@@ -605,7 +638,8 @@ internal class LibrarySpotlightController(
             SpotlightCoordinatorState(
                 mode = LibrarySpotlightMode.LIBRARY_PICKS,
                 sourceId = -1L,
-                sources = persistentListOf(),
+                sources = sources,
+                pinnedBarSourceIds = pinnedIds,
                 favoriteIds = favIds,
                 uiState = uiState,
             )
@@ -616,6 +650,22 @@ internal class LibrarySpotlightController(
         return channelFlow {
             if (latestFavorites.value.isEmpty()) {
                 latestFavorites.value = runCatching { getLibraryManga.await() }.getOrDefault(emptyList())
+            }
+            latestPinnedBarIds.value = parsePinnedSourceIds(libraryPreferences.librarySpotlightPinnedSources().get())
+            launch {
+                libraryPreferences.librarySpotlightPinnedSources().changes()
+                    .map(::parsePinnedSourceIds)
+                    .distinctUntilChanged()
+                    .collect { pinnedIds ->
+                        latestPinnedBarIds.value = pinnedIds
+                        mutableState.update { current ->
+                            if (current.mode == LibrarySpotlightMode.EXTENSION_SPOTLIGHT) {
+                                current.copy(pinnedBarSourceIds = pinnedIds)
+                            } else {
+                                current
+                            }
+                        }
+                    }
             }
             launch {
                 getLibraryManga.subscribe()
@@ -645,6 +695,7 @@ internal class LibrarySpotlightController(
             }.collectLatest { (initialized, sources, configuredSourceId) ->
                 val favorites = latestFavorites.value
                 val favIds = favorites.map { it.manga.id }.toImmutableSet()
+                val pinnedIds = latestPinnedBarIds.value
 
                 if (!initialized) {
                     send(
@@ -652,6 +703,7 @@ internal class LibrarySpotlightController(
                             mode = LibrarySpotlightMode.EXTENSION_SPOTLIGHT,
                             sourceId = configuredSourceId,
                             sources = sources,
+                            pinnedBarSourceIds = pinnedIds,
                             favoriteIds = favIds,
                             uiState = LibrarySpotlightUiState.Loading("Extensions"),
                         ),
@@ -666,6 +718,7 @@ internal class LibrarySpotlightController(
                             mode = LibrarySpotlightMode.EXTENSION_SPOTLIGHT,
                             sourceId = -1L,
                             sources = sources,
+                            pinnedBarSourceIds = pinnedIds,
                             favoriteIds = favIds,
                             uiState = LibrarySpotlightUiState.Error(
                                 sourceName = "Extensions",
@@ -683,6 +736,7 @@ internal class LibrarySpotlightController(
                             mode = LibrarySpotlightMode.EXTENSION_SPOTLIGHT,
                             sourceId = activeOption.id,
                             sources = sources,
+                            pinnedBarSourceIds = pinnedIds,
                             favoriteIds = favIds,
                             uiState = LibrarySpotlightUiState.Error(
                                 sourceName = activeOption.name,
@@ -707,6 +761,7 @@ internal class LibrarySpotlightController(
                             mode = LibrarySpotlightMode.EXTENSION_SPOTLIGHT,
                             sourceId = activeOption.id,
                             sources = sources,
+                            pinnedBarSourceIds = latestPinnedBarIds.value,
                             favoriteIds = favIds,
                             uiState = LibrarySpotlightUiState.Ready(cached),
                         ),
@@ -720,6 +775,7 @@ internal class LibrarySpotlightController(
                         mode = LibrarySpotlightMode.EXTENSION_SPOTLIGHT,
                         sourceId = activeOption.id,
                         sources = sources,
+                        pinnedBarSourceIds = latestPinnedBarIds.value,
                         favoriteIds = favIds,
                         uiState = LibrarySpotlightUiState.Loading(
                             sourceName = activeOption.name,
@@ -740,6 +796,7 @@ internal class LibrarySpotlightController(
                             mode = LibrarySpotlightMode.EXTENSION_SPOTLIGHT,
                             sourceId = activeOption.id,
                             sources = sources,
+                            pinnedBarSourceIds = latestPinnedBarIds.value,
                             favoriteIds = latestFavorites.value.map { it.manga.id }.toImmutableSet(),
                             uiState = LibrarySpotlightUiState.Ready(data),
                         ),
@@ -756,6 +813,7 @@ internal class LibrarySpotlightController(
                             mode = LibrarySpotlightMode.EXTENSION_SPOTLIGHT,
                             sourceId = activeOption.id,
                             sources = sources,
+                            pinnedBarSourceIds = latestPinnedBarIds.value,
                             favoriteIds = latestFavorites.value.map { it.manga.id }.toImmutableSet(),
                             uiState = LibrarySpotlightUiState.Error(
                                 sourceName = activeOption.name,
@@ -775,6 +833,18 @@ internal class LibrarySpotlightController(
 
     fun selectSource(sourceId: Long) {
         libraryPreferences.librarySpotlightSourceId().set(sourceId)
+        if (libraryPreferences.librarySpotlightMode().get() != LibrarySpotlightMode.EXTENSION_SPOTLIGHT) {
+            libraryPreferences.librarySpotlightMode().set(LibrarySpotlightMode.EXTENSION_SPOTLIGHT)
+        }
+    }
+
+    fun toggleBarSource(sourceId: Long) {
+        val pref = libraryPreferences.librarySpotlightPinnedSources()
+        val key = sourceId.toString()
+        val updated = pref.get().toMutableSet().apply {
+            if (!add(key)) remove(key)
+        }
+        pref.set(updated)
     }
 
     fun refresh() {

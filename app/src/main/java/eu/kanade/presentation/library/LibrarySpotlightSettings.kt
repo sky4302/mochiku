@@ -27,10 +27,25 @@ internal fun LibrarySpotlightSettingsSection(
 ) {
     val spotlightMode by libraryPreferences.librarySpotlightMode().collectPrefAsState()
     val selectedSourceId by libraryPreferences.librarySpotlightSourceId().collectPrefAsState()
+    val rawPinnedBarIds by libraryPreferences.librarySpotlightPinnedSources().collectPrefAsState()
+    val pinnedBarIds = remember(rawPinnedBarIds) {
+        rawPinnedBarIds.mapNotNull { it.toLongOrNull() }.toSet()
+    }
     val sources by remember {
         observeSpotlightSources(Injekt.get(), Injekt.get())
     }.collectAsState(initial = persistentListOf())
     var showSourcePicker by remember { mutableStateOf(false) }
+
+    val toggleBarPin: (Long) -> Unit = remember(libraryPreferences) {
+        { sourceId ->
+            val pref = libraryPreferences.librarySpotlightPinnedSources()
+            val key = sourceId.toString()
+            val updated = pref.get().toMutableSet().apply {
+                if (!add(key)) remove(key)
+            }
+            pref.set(updated)
+        }
+    }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         HeadingItem("Library Spotlight")
@@ -39,6 +54,7 @@ internal fun LibrarySpotlightSettingsSection(
             spotlightMode = spotlightMode,
             sources = sources,
             selectedSourceId = selectedSourceId,
+            pinnedBarSourceIds = pinnedBarIds,
             onSelectMode = { mode -> libraryPreferences.librarySpotlightMode().set(mode) },
             onSelectSource = { id -> libraryPreferences.librarySpotlightSourceId().set(id) },
             onOpenFullPicker = { showSourcePicker = true },
@@ -54,6 +70,8 @@ internal fun LibrarySpotlightSettingsSection(
         SpotlightSourcePickerDialog(
             sources = sources,
             selectedSourceId = selectedSourceId,
+            pinnedBarSourceIds = pinnedBarIds,
+            onToggleBarSource = toggleBarPin,
             onSelectSource = { id ->
                 libraryPreferences.librarySpotlightSourceId().set(id)
                 showSourcePicker = false

@@ -15,12 +15,15 @@ import androidx.core.content.ContextCompat
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.category.visualName
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.widget.TriStateListDialog
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
 import eu.kanade.tachiyomi.ui.category.CategoryScreen
 import eu.kanade.tachiyomi.ui.category.genre.SortTagScreen
+import eu.kanade.tachiyomi.ui.library.SpotlightSourceOption
+import eu.kanade.tachiyomi.ui.library.observeSpotlightSources
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableMap
@@ -39,6 +42,8 @@ import tachiyomi.domain.library.service.LibraryPreferences.Companion.MANGA_NON_R
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.MANGA_OUTSIDE_RELEASE_PERIOD
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.MARK_DUPLICATE_CHAPTER_READ_EXISTING
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.MARK_DUPLICATE_CHAPTER_READ_NEW
+import tachiyomi.domain.library.service.LibraryPreferences.LibrarySpotlightMode
+import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
@@ -60,12 +65,18 @@ object SettingsLibraryScreen : SearchableSettings {
     override fun getPreferences(): List<Preference> {
         val getCategories = remember { Injekt.get<GetCategories>() }
         val libraryPreferences = remember { Injekt.get<LibraryPreferences>() }
+        val sourceManager = remember { Injekt.get<SourceManager>() }
+        val sourcePreferences = remember { Injekt.get<SourcePreferences>() }
         val allCategories by getCategories.subscribe().collectAsState(initial = emptyList())
+        val spotlightSources by remember {
+            observeSpotlightSources(sourceManager, sourcePreferences)
+        }.collectAsState(initial = persistentListOf())
 
         return listOf(
             getCategoriesGroup(LocalNavigator.currentOrThrow, allCategories, libraryPreferences),
             getGlobalUpdateGroup(allCategories, libraryPreferences),
             getBehaviorGroup(libraryPreferences),
+            getSpotlightGroup(libraryPreferences, spotlightSources),
             // SY -->
             getSortingCategory(LocalNavigator.currentOrThrow, libraryPreferences),
             // SY <--
@@ -303,6 +314,66 @@ object SettingsLibraryScreen : SearchableSettings {
                     subtitle = stringResource(KMR.strings.pref_fetch_manga_chapters_on_add_description),
                 ),
                 // KMK <--
+            ),
+        )
+    }
+
+    @Composable
+    private fun getSpotlightGroup(
+        libraryPreferences: LibraryPreferences,
+        spotlightSources: List<SpotlightSourceOption>,
+    ): Preference.PreferenceGroup {
+        val mode by libraryPreferences.librarySpotlightMode().collectAsState()
+        val sourceEntries = remember(spotlightSources) {
+            (
+                mapOf(-1L to "Auto (Top pinned extension)") +
+                    spotlightSources.associate { it.id to "${it.name} (${it.lang.uppercase()})" }
+                ).toImmutableMap()
+        }
+        val barEntries = remember(spotlightSources) {
+            spotlightSources.associate { it.id.toString() to "${it.name} (${it.lang.uppercase()})" }.toImmutableMap()
+        }
+
+        return Preference.PreferenceGroup(
+            title = "Library Spotlight",
+            preferenceItems = persistentListOf(
+                Preference.PreferenceItem.ListPreference(
+                    preference = libraryPreferences.librarySpotlightMode(),
+                    entries = persistentMapOf(
+                        LibrarySpotlightMode.OFF to "Off (Classic library)",
+                        LibrarySpotlightMode.LIBRARY_PICKS to "Library Picks (Offline)",
+                        LibrarySpotlightMode.EXTENSION_SPOTLIGHT to "Extension Spotlight",
+                    ),
+                    title = "Spotlight Mode",
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = libraryPreferences.librarySpotlightSourceId(),
+                    entries = sourceEntries,
+                    title = "Spotlight Extension",
+                    subtitleProvider = { value, entries ->
+                        if (spotlightSources.isEmpty()) {
+                            "No enabled online extensions"
+                        } else {
+                            entries[value] ?: "Auto (Top pinned extension)"
+                        }
+                    },
+                    enabled = mode == LibrarySpotlightMode.EXTENSION_SPOTLIGHT && spotlightSources.isNotEmpty(),
+                ),
+                Preference.PreferenceItem.MultiSelectListPreference(
+                    preference = libraryPreferences.librarySpotlightPinnedSources(),
+                    entries = barEntries,
+                    title = "Quick-Bar Extensions",
+                    subtitleProvider = { selected, entries ->
+                        if (spotlightSources.isEmpty()) {
+                            "No enabled online extensions"
+                        } else {
+                            selected.mapNotNull { entries[it] }
+                                .joinToString()
+                                .ifEmpty { "Automatic (Top installed)" }
+                        }
+                    },
+                    enabled = spotlightSources.isNotEmpty(),
+                ),
             ),
         )
     }

@@ -1661,6 +1661,8 @@ class LibraryScreenModel(
 
     fun setSpotlightSource(sourceId: Long) = spotlightController.selectSource(sourceId)
 
+    fun toggleSpotlightBarSource(sourceId: Long) = spotlightController.toggleBarSource(sourceId)
+
     fun refreshSpotlight() = spotlightController.refresh()
 
     fun enrichSpotlightHero(manga: Manga) = spotlightController.enrichHero(manga)

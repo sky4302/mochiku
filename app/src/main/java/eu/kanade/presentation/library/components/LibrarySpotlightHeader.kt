@@ -28,10 +28,13 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
@@ -84,6 +87,8 @@ fun LibrarySpotlightHeader(
     spotlight: SpotlightCoordinatorState,
     onSelectMode: (LibrarySpotlightMode) -> Unit,
     onSelectSource: (Long) -> Unit,
+    onToggleBarSource: (Long) -> Unit,
+    onOpenSource: (Long) -> Unit,
     onRefresh: () -> Unit,
     onClickManga: (Manga) -> Unit,
     onClickRead: (Manga) -> Unit,
@@ -96,9 +101,12 @@ fun LibrarySpotlightHeader(
         spotlightMode = spotlight.mode,
         sources = spotlight.sources,
         selectedSourceId = spotlight.sourceId,
+        pinnedBarSourceIds = spotlight.pinnedBarSourceIds,
         favoriteIds = spotlight.favoriteIds,
         onSelectMode = onSelectMode,
         onSelectSource = onSelectSource,
+        onToggleBarSource = onToggleBarSource,
+        onOpenSource = onOpenSource,
         onRefresh = onRefresh,
         onClickManga = onClickManga,
         onClickRead = onClickRead,
@@ -123,6 +131,9 @@ fun LibrarySpotlightHeader(
     onToggleFavorite: (Manga) -> Unit,
     onHeroFocused: (Manga) -> Unit,
     modifier: Modifier = Modifier,
+    pinnedBarSourceIds: Set<Long> = emptySet(),
+    onToggleBarSource: (Long) -> Unit = {},
+    onOpenSource: (Long) -> Unit = {},
 ) {
     if (spotlightState is LibrarySpotlightUiState.Hidden || spotlightMode == LibrarySpotlightMode.OFF) {
         return
@@ -141,7 +152,8 @@ fun LibrarySpotlightHeader(
             spotlightMode = spotlightMode,
             sources = sources,
             selectedSourceId = selectedSourceId,
-            matchedGenre = (spotlightState as? LibrarySpotlightUiState.Ready)?.data?.matchedGenre,
+            pinnedBarSourceIds = pinnedBarSourceIds,
+            onSelectMode = onSelectMode,
             onSelectSource = onSelectSource,
             onOpenMoreSources = { showMoreSourcesDialog = true },
             onRefresh = onRefresh,
@@ -156,6 +168,7 @@ fun LibrarySpotlightHeader(
                         SpotlightDataBody(
                             data = spotlightState.previous,
                             favoriteIds = favoriteIds,
+                            onOpenSource = onOpenSource,
                             onClickManga = onClickManga,
                             onClickRead = onClickRead,
                             onToggleFavorite = onToggleFavorite,
@@ -181,6 +194,7 @@ fun LibrarySpotlightHeader(
                     SpotlightDataBody(
                         data = spotlightState.cached,
                         favoriteIds = favoriteIds,
+                        onOpenSource = onOpenSource,
                         onClickManga = onClickManga,
                         onClickRead = onClickRead,
                         onToggleFavorite = onToggleFavorite,
@@ -199,6 +213,7 @@ fun LibrarySpotlightHeader(
                 SpotlightDataBody(
                     data = spotlightState.data,
                     favoriteIds = favoriteIds,
+                    onOpenSource = onOpenSource,
                     onClickManga = onClickManga,
                     onClickRead = onClickRead,
                     onToggleFavorite = onToggleFavorite,
@@ -217,6 +232,8 @@ fun LibrarySpotlightHeader(
         SpotlightSourcePickerDialog(
             sources = sources,
             selectedSourceId = selectedSourceId,
+            pinnedBarSourceIds = pinnedBarSourceIds,
+            onToggleBarSource = onToggleBarSource,
             onSelectSource = { sourceId ->
                 showMoreSourcesDialog = false
                 onSelectSource(sourceId)
@@ -234,6 +251,7 @@ fun LibrarySpotlightHeader(
                     spotlightMode = spotlightMode,
                     sources = sources,
                     selectedSourceId = selectedSourceId,
+                    pinnedBarSourceIds = pinnedBarSourceIds,
                     onSelectMode = { mode ->
                         onSelectMode(mode)
                         if (mode == LibrarySpotlightMode.OFF) {
@@ -266,6 +284,7 @@ internal fun SpotlightModeAndSourceControls(
     onSelectSource: (Long) -> Unit,
     onOpenFullPicker: () -> Unit,
     modifier: Modifier = Modifier,
+    pinnedBarSourceIds: Set<Long> = emptySet(),
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -320,8 +339,8 @@ internal fun SpotlightModeAndSourceControls(
             val activeSourceId = remember(sources, selectedSourceId) {
                 sources.firstOrNull { it.id == selectedSourceId }?.id ?: sources.firstOrNull()?.id ?: -1L
             }
-            val visibleChips = remember(sources, activeSourceId) {
-                buildVisibleSpotlightChips(sources, activeSourceId, MAX_INLINE_SOURCES)
+            val visibleChips = remember(sources, activeSourceId, pinnedBarSourceIds) {
+                buildVisibleSpotlightChips(sources, activeSourceId, pinnedBarSourceIds, MAX_INLINE_SOURCES)
             }
 
             if (visibleChips.isEmpty()) {
@@ -352,7 +371,7 @@ internal fun SpotlightModeAndSourceControls(
                             },
                         )
                     }
-                    if (sources.size > MAX_INLINE_SOURCES) {
+                    if (sources.isNotEmpty()) {
                         FilterChip(
                             selected = false,
                             onClick = onOpenFullPicker,
@@ -366,7 +385,7 @@ internal fun SpotlightModeAndSourceControls(
                                     modifier = Modifier.size(16.dp),
                                 )
                             },
-                            label = { Text("Choose (${sources.size})") },
+                            label = { Text("Manage (${sources.size})") },
                         )
                     }
                 }
@@ -380,7 +399,8 @@ private fun SpotlightControlBar(
     spotlightMode: LibrarySpotlightMode,
     sources: ImmutableList<SpotlightSourceOption>,
     selectedSourceId: Long,
-    matchedGenre: String?,
+    pinnedBarSourceIds: Set<Long>,
+    onSelectMode: (LibrarySpotlightMode) -> Unit,
     onSelectSource: (Long) -> Unit,
     onOpenMoreSources: () -> Unit,
     onRefresh: () -> Unit,
@@ -392,78 +412,66 @@ private fun SpotlightControlBar(
             .padding(start = 16.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (spotlightMode == LibrarySpotlightMode.EXTENSION_SPOTLIGHT && sources.isNotEmpty()) {
-            val inlineSources = remember(sources, selectedSourceId) {
-                buildVisibleSpotlightChips(sources, selectedSourceId, MAX_INLINE_SOURCES)
-            }
-            LazyRow(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                items(inlineSources, key = { it.id }) { source ->
-                    val isSelected = source.id == selectedSourceId
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = { onSelectSource(source.id) },
-                        colors = mochikuFilterChipColors(),
-                        border = if (isSelected) null else mochikuCardBorderStroke(),
-                        shape = CircleShape,
-                        label = {
-                            Text(
-                                text = source.name,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                    )
-                }
-                if (sources.size > MAX_INLINE_SOURCES) {
-                    item(key = "more_sources") {
-                        FilterChip(
-                            selected = false,
-                            onClick = onOpenMoreSources,
-                            colors = mochikuFilterChipColors(),
-                            border = mochikuCardBorderStroke(),
-                            shape = CircleShape,
-                            label = { Text("More (${sources.size - MAX_INLINE_SOURCES}+)") },
-                        )
-                    }
-                }
-            }
-        } else {
-            Row(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Surface(
+        val activeBarSourceId = if (spotlightMode == LibrarySpotlightMode.EXTENSION_SPOTLIGHT) selectedSourceId else -1L
+        val inlineSources = remember(sources, activeBarSourceId, pinnedBarSourceIds) {
+            buildVisibleSpotlightChips(sources, activeBarSourceId, pinnedBarSourceIds, MAX_INLINE_SOURCES)
+        }
+        LazyRow(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            item(key = "mode_library_picks") {
+                val isLibraryPicks = spotlightMode == LibrarySpotlightMode.LIBRARY_PICKS
+                FilterChip(
+                    selected = isLibraryPicks,
+                    onClick = { onSelectMode(LibrarySpotlightMode.LIBRARY_PICKS) },
+                    colors = mochikuFilterChipColors(),
+                    border = if (isLibraryPicks) null else mochikuCardBorderStroke(),
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = mochikuCardBorderStroke(),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    leadingIcon = {
                         Icon(
-                            imageVector = Icons.Outlined.AutoAwesome,
+                            imageVector = Icons.Outlined.Bookmark,
                             contentDescription = null,
                             modifier = Modifier.size(15.dp),
-                            tint = MaterialTheme.colorScheme.primary,
                         )
+                    },
+                    label = {
                         Text(
-                            text = if (matchedGenre != null) {
-                                "Library Picks · $matchedGenre"
-                            } else {
-                                "Library Picks"
-                            },
-                            style = MaterialTheme.typography.labelLarge,
+                            text = "Library Picks",
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                    }
+                    },
+                )
+            }
+            items(inlineSources, key = { it.id }) { source ->
+                val isSelected = spotlightMode == LibrarySpotlightMode.EXTENSION_SPOTLIGHT && source.id == selectedSourceId
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { onSelectSource(source.id) },
+                    colors = mochikuFilterChipColors(),
+                    border = if (isSelected) null else mochikuCardBorderStroke(),
+                    shape = CircleShape,
+                    label = {
+                        Text(
+                            text = source.name,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                )
+            }
+            if (sources.isNotEmpty()) {
+                item(key = "more_sources") {
+                    FilterChip(
+                        selected = false,
+                        onClick = onOpenMoreSources,
+                        colors = mochikuFilterChipColors(),
+                        border = mochikuCardBorderStroke(),
+                        shape = CircleShape,
+                        label = { Text("More...") },
+                    )
                 }
             }
         }
@@ -497,6 +505,7 @@ private fun SpotlightControlBar(
 private fun SpotlightDataBody(
     data: LibrarySpotlightData,
     favoriteIds: Set<Long>,
+    onOpenSource: (Long) -> Unit,
     onClickManga: (Manga) -> Unit,
     onClickRead: (Manga) -> Unit,
     onToggleFavorite: (Manga) -> Unit,
@@ -509,7 +518,6 @@ private fun SpotlightDataBody(
         if (data.heroes.isNotEmpty()) {
             SpotlightHeroCarousel(
                 heroes = data.heroes,
-                isTasteMatched = data.isTasteMatched,
                 favoriteIds = favoriteIds,
                 onClickManga = onClickManga,
                 onClickRead = onClickRead,
@@ -522,6 +530,7 @@ private fun SpotlightDataBody(
             SpotlightPicksShelf(
                 data = data,
                 favoriteIds = favoriteIds,
+                onOpenSource = onOpenSource,
                 onClickManga = onClickManga,
             )
         }
@@ -531,7 +540,6 @@ private fun SpotlightDataBody(
 @Composable
 private fun SpotlightHeroCarousel(
     heroes: ImmutableList<SpotlightMangaItem>,
-    isTasteMatched: Boolean,
     favoriteIds: Set<Long>,
     onClickManga: (Manga) -> Unit,
     onClickRead: (Manga) -> Unit,
@@ -559,7 +567,6 @@ private fun SpotlightHeroCarousel(
             item = item,
             pageIndex = page,
             totalPages = heroes.size,
-            isTasteMatched = isTasteMatched,
             isFavorite = isFavorite,
             onClick = { onClickManga(item.manga) },
             onClickRead = { onClickRead(item.manga) },
@@ -573,7 +580,6 @@ private fun SpotlightHeroCard(
     item: SpotlightMangaItem,
     pageIndex: Int,
     totalPages: Int,
-    isTasteMatched: Boolean,
     isFavorite: Boolean,
     onClick: () -> Unit,
     onClickRead: () -> Unit,
@@ -623,26 +629,13 @@ private fun SpotlightHeroCard(
                 color = Color.Black.copy(alpha = 0.58f),
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
             ) {
-                Row(
+                Text(
+                    text = item.badgeText,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (isTasteMatched) {
-                        Icon(
-                            imageVector = Icons.Outlined.AutoAwesome,
-                            contentDescription = null,
-                            modifier = Modifier.size(13.dp),
-                            tint = Color.White,
-                        )
-                    }
-                    Text(
-                        text = item.badgeText,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
-                    )
-                }
+                )
             }
 
             if (totalPages > 1) {
@@ -774,6 +767,7 @@ private fun SpotlightHeroCard(
 private fun SpotlightPicksShelf(
     data: LibrarySpotlightData,
     favoriteIds: Set<Long>,
+    onOpenSource: (Long) -> Unit,
     onClickManga: (Manga) -> Unit,
 ) {
     val subLabelColor = if (data.isTasteMatched) {
@@ -793,27 +787,65 @@ private fun SpotlightPicksShelf(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = data.shelfTitle,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Row(
                 modifier = Modifier.weight(1f),
-            )
-            if (data.isTasteMatched) {
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = data.shelfTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (data.isTasteMatched) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                    ) {
+                        Text(
+                            text = "Taste Match",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                        )
+                    }
+                }
+            }
+
+            if (data.mode == LibrarySpotlightMode.EXTENSION_SPOTLIGHT && data.sourceId > 0L) {
+                Spacer(modifier = Modifier.width(8.dp))
                 Surface(
+                    onClick = { onOpenSource(data.sourceId) },
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = mochikuCardBorderStroke(),
                 ) {
-                    Text(
-                        text = "Taste Match",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = data.sourceName,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                            contentDescription = "Open ${data.sourceName}",
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
                 }
             }
         }
@@ -1023,61 +1055,101 @@ internal fun SpotlightSourcePickerDialog(
     selectedSourceId: Long,
     onSelectSource: (Long) -> Unit,
     onDismiss: () -> Unit,
+    pinnedBarSourceIds: Set<Long> = emptySet(),
+    onToggleBarSource: ((Long) -> Unit)? = null,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Choose Spotlight Extension") },
+        title = { Text("Spotlight Extensions") },
         text = {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 360.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(sources, key = { it.id }) { source ->
-                    val isSelected = source.id == selectedSourceId
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onSelectSource(source.id) },
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (isSelected) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerLow
-                        },
-                        border = mochikuCardBorderStroke(),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                if (onToggleBarSource != null) {
+                    Text(
+                        text = "Tap an extension to load it, or pin it to your quick-switch bar.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 340.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(sources, key = { it.id }) { source ->
+                        val isSelected = source.id == selectedSourceId
+                        val isPinnedBar = source.id in pinnedBarSourceIds
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onSelectSource(source.id) },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            border = mochikuCardBorderStroke(),
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = source.name,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (isSelected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    },
-                                )
-                                Text(
-                                    text = source.lang.uppercase(),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = Icons.Filled.Check,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp),
-                                )
+                            Row(
+                                modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = source.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                    )
+                                    Text(
+                                        text = source.lang.uppercase(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                if (onToggleBarSource != null) {
+                                    IconButton(
+                                        onClick = { onToggleBarSource(source.id) },
+                                        modifier = Modifier.size(36.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isPinnedBar) {
+                                                Icons.Filled.PushPin
+                                            } else {
+                                                Icons.Outlined.PushPin
+                                            },
+                                            contentDescription = if (isPinnedBar) {
+                                                "Remove ${source.name} from bar"
+                                            } else {
+                                                "Pin ${source.name} to bar"
+                                            },
+                                            tint = if (isPinnedBar) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

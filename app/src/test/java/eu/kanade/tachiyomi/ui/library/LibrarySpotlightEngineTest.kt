@@ -26,6 +26,7 @@ class LibrarySpotlightEngineTest {
         genres: List<String>?,
         readCount: Long,
         totalChapters: Long,
+        lastRead: Long = 0L,
     ): LibraryManga {
         val manga = Manga.create().copy(
             id = id,
@@ -43,14 +44,14 @@ class LibrarySpotlightEngineTest {
             chapterFlags = 0L,
             latestUpload = 0L,
             chapterFetchedAt = 0L,
-            lastRead = 0L,
+            lastRead = lastRead,
         )
     }
 
     @Test
     fun `computeLibraryTasteGenresFromManga weights actively read series higher than unread bookmarks`() {
         val items = listOf(
-            // 1 + 20 = 21 weight for Fantasy, Action
+            // 1 + 12 = 13 weight for Fantasy, Action (when lastRead == 0)
             libraryEntry(1L, "Frieren", listOf("Fantasy", "Action"), readCount = 45L, totalChapters = 60L),
             // 1 + 0 = 1 weight for Romance, Comedy (2 bookmarks -> weight 2)
             libraryEntry(2L, "Unread RomCom A", listOf("Romance", "Comedy"), readCount = 0L, totalChapters = 10L),
@@ -60,9 +61,27 @@ class LibrarySpotlightEngineTest {
         )
 
         val top = computeLibraryTasteGenresFromManga(items)
-        // Action = 21 + 6 = 27, Fantasy = 21, Romance = 2, Comedy = 1
+        // Action = 13 + 6 = 19, Fantasy = 13, Romance = 2, Comedy = 1
         top shouldContainExactly listOf("Action", "Fantasy", "Romance", "Comedy")
         computeLibraryTasteGenresFromManga(emptyList()).shouldBeEmpty()
+    }
+
+    @Test
+    fun `computeLibraryTasteGenresFromManga prioritizes recent reads over stale high readCount`() {
+        val nowMs = 1_796_140_000_000L
+        val dayMs = 24L * 60L * 60L * 1000L
+        val items = listOf(
+            // Read 180 days ago with 200 chapters -> 1 + 12 + 0 = 13
+            libraryEntry(1L, "Old Completed Action", listOf("Action"), readCount = 200L, totalChapters = 200L, lastRead = nowMs - 180L * dayMs),
+            // Read today with 3 chapters -> 1 + 3 + 18 = 22
+            libraryEntry(2L, "New Regression", listOf("Regression", "Romance"), readCount = 3L, totalChapters = 20L, lastRead = nowMs - 1L * dayMs),
+            // Read 14 days ago with 2 chapters -> 1 + 2 + 10 = 13
+            libraryEntry(3L, "Mid Slice", listOf("Romance"), readCount = 2L, totalChapters = 30L, lastRead = nowMs - 14L * dayMs),
+        )
+
+        val top = computeLibraryTasteGenresFromManga(items, nowMs = nowMs)
+        // Romance = 22 + 13 = 35, Regression = 22, Action = 13
+        top shouldContainExactly listOf("Romance", "Regression", "Action")
     }
 
     @Test
@@ -131,7 +150,7 @@ class LibrarySpotlightEngineTest {
     }
 
     @Test
-    fun `buildVisibleSpotlightChips promotes selected source into inline window`() {
+    fun `buildVisibleSpotlightChips promotes selected source and honors pinned bar set`() {
         val sources = (1L..6L).map { SpotlightSourceOption(id = it, name = "Source $it", lang = "en") }
 
         buildVisibleSpotlightChips(sources, selectedSourceId = 2L, limit = 4)
@@ -139,6 +158,16 @@ class LibrarySpotlightEngineTest {
 
         buildVisibleSpotlightChips(sources, selectedSourceId = 6L, limit = 4)
             .map { it.id } shouldContainExactly listOf(6L, 1L, 2L, 3L)
+
+        buildVisibleSpotlightChips(sources, selectedSourceId = 3L, pinnedBarIds = setOf(3L, 5L), limit = 4)
+            .map { it.id } shouldContainExactly listOf(3L, 5L)
+
+        buildVisibleSpotlightChips(sources, selectedSourceId = 1L, pinnedBarIds = setOf(3L, 5L), limit = 4)
+            .map { it.id } shouldContainExactly listOf(1L, 3L, 5L)
+
+        // Stale pinned IDs fall back cleanly to default head
+        buildVisibleSpotlightChips(sources, selectedSourceId = -1L, pinnedBarIds = setOf(999L), limit = 3)
+            .map { it.id } shouldContainExactly listOf(1L, 2L, 3L)
 
         buildVisibleSpotlightChips(emptyList(), selectedSourceId = 1L, limit = 4).shouldBeEmpty()
     }
