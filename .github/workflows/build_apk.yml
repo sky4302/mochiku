@@ -93,16 +93,16 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          tag_name: v1.14.29
-          name: Mochiku v1.14.29
+          tag_name: v1.14.30
+          name: Mochiku v1.14.30
           body: |
-            ### Mochiku (餅ク) v1.14.29 - Crisp Dark Mode Dot Matrix, Full Cover Grid & Clean Roulette
+            ### Mochiku (餅ク) v1.14.30 - Library Spotlight, Story Rewind Upgrade & Mochiku Grouped Cards
             Mochiku is an honest open-source community fork of [Komikku](https://github.com/komikku-app/komikku) (built upon Tachiyomi and Mihon).
             
-            **What's New in v1.14.29:**
-            - **Dark Mode Dot-Matrix Contrast**: Replaced the dim `outlineVariant` dot alpha with a shared luminance-aware `mochikuDotColor` / `mochikuDotMatrix` backdrop helper across the More hero header, Story Recap overlay, and 9:16 Share Cards so dots remain visible in OLED Dark and Light themes.
-            - **Full 12-Tile Cover Grid**: Removed the blank right-column placeholder slots in `RecapCoverGridSlide` so all 12 tilted tiles display real covers while keeping `#1` exclusive to the centered spotlight tile.
-            - **Deduplicated Roulette Spin**: Reserved `#1` strictly for landing slot `0` when multiple series were read this month, eliminating the mid-spin `#1` duplicate flash.
+            **What's New in v1.14.30:**
+            - **Optional Taste-Matched Library Spotlight (`OFF` by default)**: Enable **Library Picks** (offline) or **Extension Spotlight** (compatible with unmodified public extensions) in **More → Settings → Library** or **Filter → Display**, switch extensions right from the customizable quick-switch bar, rank genres using hybrid recency (`lastRead`) + read progress, and jump straight to any extension with the `[Source] →` shelf button.
+            - **Story Rewind Upgrade**: Added real 24-hour reading tempo & Month/Year recap data switching, per-section animated typographic watermarks, full-screen Cascade Roulette with suspense deceleration/haptics, and a 5×5 bleeding Cover Grid parallax intro.
+            - **Mochy Light Theme & Unified Card Design**: Added the **Mochy** light theme (`#F7F7F8`), luminance-adaptive capsule/continue bars, slide-gesture spring animations in `MochikuCapsuleTabRow`, and grouped pill cards across More, Settings, Library, Manga details, Browse, History, and Updates.
             
             ---
             ### Download Links (Choose for your phone):
