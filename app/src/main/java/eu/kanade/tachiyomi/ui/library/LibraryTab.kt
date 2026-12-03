@@ -354,6 +354,8 @@ data object LibraryTab : Tab {
                                     },
                                     onToggleFavorite = screenModel::toggleSpotlightFavorite,
                                     onHeroFocused = screenModel::enrichSpotlightHero,
+                                    onSelectFeedType = screenModel::setSpotlightFeedType,
+                                    onSelectMoodGenre = screenModel::setSpotlightMoodGenre,
                                 )
                             }
                         } else {

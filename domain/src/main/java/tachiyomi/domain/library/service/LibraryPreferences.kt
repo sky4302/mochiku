@@ -98,6 +98,11 @@ class LibraryPreferences(
         "pref_library_spotlight_pinned_sources",
         emptySet(),
     )
+
+    fun librarySpotlightFeedType() = preferenceStore.getEnum(
+        "pref_library_spotlight_feed_type",
+        LibrarySpotlightFeedType.TASTE_POPULAR,
+    )
     // KMK <--
 
     fun markDuplicateReadChapterAsRead() = preferenceStore.getStringSet("mark_duplicate_read_chapter_read", emptySet())
@@ -282,6 +287,11 @@ class LibraryPreferences(
         OFF,
         LIBRARY_PICKS,
         EXTENSION_SPOTLIGHT,
+    }
+
+    enum class LibrarySpotlightFeedType {
+        TASTE_POPULAR,
+        LATEST,
     }
     // KMK <--
 

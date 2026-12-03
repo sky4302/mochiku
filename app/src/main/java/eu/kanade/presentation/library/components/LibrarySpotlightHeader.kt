@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,8 +26,10 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.filled.Check
@@ -62,7 +65,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -75,7 +80,10 @@ import eu.kanade.tachiyomi.ui.library.SpotlightCoordinatorState
 import eu.kanade.tachiyomi.ui.library.SpotlightMangaItem
 import eu.kanade.tachiyomi.ui.library.SpotlightSourceOption
 import eu.kanade.tachiyomi.ui.library.buildVisibleSpotlightChips
+import eu.kanade.tachiyomi.ui.library.statusLabel
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.coroutines.delay
+import tachiyomi.domain.library.service.LibraryPreferences.LibrarySpotlightFeedType
 import tachiyomi.domain.library.service.LibraryPreferences.LibrarySpotlightMode
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
@@ -95,6 +103,8 @@ fun LibrarySpotlightHeader(
     onToggleFavorite: (Manga) -> Unit,
     onHeroFocused: (Manga) -> Unit,
     modifier: Modifier = Modifier,
+    onSelectFeedType: (LibrarySpotlightFeedType) -> Unit = {},
+    onSelectMoodGenre: (String?) -> Unit = {},
 ) {
     LibrarySpotlightHeader(
         spotlightState = spotlight.uiState,
@@ -113,6 +123,11 @@ fun LibrarySpotlightHeader(
         onToggleFavorite = onToggleFavorite,
         onHeroFocused = onHeroFocused,
         modifier = modifier,
+        feedType = spotlight.feedType,
+        availableTasteGenres = spotlight.availableTasteGenres,
+        selectedMoodGenre = spotlight.selectedMoodGenre,
+        onSelectFeedType = onSelectFeedType,
+        onSelectMoodGenre = onSelectMoodGenre,
     )
 }
 
@@ -134,13 +149,39 @@ fun LibrarySpotlightHeader(
     pinnedBarSourceIds: Set<Long> = emptySet(),
     onToggleBarSource: (Long) -> Unit = {},
     onOpenSource: (Long) -> Unit = {},
+    feedType: LibrarySpotlightFeedType = LibrarySpotlightFeedType.TASTE_POPULAR,
+    availableTasteGenres: List<String> = emptyList(),
+    selectedMoodGenre: String? = null,
+    onSelectFeedType: (LibrarySpotlightFeedType) -> Unit = {},
+    onSelectMoodGenre: (String?) -> Unit = {},
 ) {
     if (spotlightState is LibrarySpotlightUiState.Hidden || spotlightMode == LibrarySpotlightMode.OFF) {
         return
     }
 
+    val haptic = LocalHapticFeedback.current
     var showMoreSourcesDialog by remember { mutableStateOf(false) }
     var showQuickSettingsDialog by remember { mutableStateOf(false) }
+    var previewMangaId by remember { mutableStateOf<Long?>(null) }
+
+    val readyData = when (spotlightState) {
+        is LibrarySpotlightUiState.Ready -> spotlightState.data
+        is LibrarySpotlightUiState.Loading -> spotlightState.previous
+        is LibrarySpotlightUiState.Error -> spotlightState.cached
+        LibrarySpotlightUiState.Hidden -> null
+    }
+    val previewItem = remember(previewMangaId, readyData) {
+        previewMangaId?.let { id ->
+            (readyData?.heroes.orEmpty() + readyData?.picks.orEmpty()).firstOrNull { it.manga.id == id }
+        }
+    }
+    val onLongClickItem: (SpotlightMangaItem) -> Unit = { item ->
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        previewMangaId = item.manga.id
+        if (item.manga.genre.isNullOrEmpty() || item.manga.description.isNullOrBlank()) {
+            onHeroFocused(item.manga)
+        }
+    }
 
     Column(
         modifier = modifier
@@ -173,6 +214,7 @@ fun LibrarySpotlightHeader(
                             onClickRead = onClickRead,
                             onToggleFavorite = onToggleFavorite,
                             onHeroFocused = onHeroFocused,
+                            onLongClickManga = onLongClickItem,
                         )
                         LinearProgressIndicator(
                             modifier = Modifier
@@ -199,6 +241,7 @@ fun LibrarySpotlightHeader(
                         onClickRead = onClickRead,
                         onToggleFavorite = onToggleFavorite,
                         onHeroFocused = onHeroFocused,
+                        onLongClickManga = onLongClickItem,
                     )
                 } else {
                     SpotlightErrorCard(
@@ -218,6 +261,7 @@ fun LibrarySpotlightHeader(
                     onClickRead = onClickRead,
                     onToggleFavorite = onToggleFavorite,
                     onHeroFocused = onHeroFocused,
+                    onLongClickManga = onLongClickItem,
                 )
             }
         }
@@ -243,33 +287,45 @@ fun LibrarySpotlightHeader(
     }
 
     if (showQuickSettingsDialog) {
-        AlertDialog(
-            onDismissRequest = { showQuickSettingsDialog = false },
-            title = { Text("Library Spotlight") },
-            text = {
-                SpotlightModeAndSourceControls(
-                    spotlightMode = spotlightMode,
-                    sources = sources,
-                    selectedSourceId = selectedSourceId,
-                    pinnedBarSourceIds = pinnedBarSourceIds,
-                    onSelectMode = { mode ->
-                        onSelectMode(mode)
-                        if (mode == LibrarySpotlightMode.OFF) {
-                            showQuickSettingsDialog = false
-                        }
-                    },
-                    onSelectSource = onSelectSource,
-                    onOpenFullPicker = {
-                        showQuickSettingsDialog = false
-                        showMoreSourcesDialog = true
-                    },
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { showQuickSettingsDialog = false }) {
-                    Text("Done")
+        SpotlightQuickSettingsDialog(
+            spotlightMode = spotlightMode,
+            feedType = feedType,
+            sources = sources,
+            selectedSourceId = selectedSourceId,
+            pinnedBarSourceIds = pinnedBarSourceIds,
+            availableTasteGenres = availableTasteGenres,
+            selectedMoodGenre = selectedMoodGenre,
+            onSelectMode = { mode ->
+                onSelectMode(mode)
+                if (mode == LibrarySpotlightMode.OFF) {
+                    showQuickSettingsDialog = false
                 }
             },
+            onSelectFeedType = onSelectFeedType,
+            onSelectMoodGenre = onSelectMoodGenre,
+            onSelectSource = onSelectSource,
+            onOpenFullPicker = {
+                showQuickSettingsDialog = false
+                showMoreSourcesDialog = true
+            },
+            onDismiss = { showQuickSettingsDialog = false },
+        )
+    }
+
+    if (previewItem != null) {
+        SpotlightPreviewDialog(
+            item = previewItem,
+            isFavorite = previewItem.manga.id in favoriteIds || previewItem.manga.favorite,
+            onClickRead = {
+                previewMangaId = null
+                onClickRead(previewItem.manga)
+            },
+            onToggleFavorite = { onToggleFavorite(previewItem.manga) },
+            onOpenDetails = {
+                previewMangaId = null
+                onClickManga(previewItem.manga)
+            },
+            onDismiss = { previewMangaId = null },
         )
     }
 }
@@ -510,6 +566,7 @@ private fun SpotlightDataBody(
     onClickRead: (Manga) -> Unit,
     onToggleFavorite: (Manga) -> Unit,
     onHeroFocused: (Manga) -> Unit,
+    onLongClickManga: (SpotlightMangaItem) -> Unit,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -520,6 +577,7 @@ private fun SpotlightDataBody(
                 heroes = data.heroes,
                 favoriteIds = favoriteIds,
                 onClickManga = onClickManga,
+                onLongClickManga = onLongClickManga,
                 onClickRead = onClickRead,
                 onToggleFavorite = onToggleFavorite,
                 onHeroFocused = onHeroFocused,
@@ -532,6 +590,7 @@ private fun SpotlightDataBody(
                 favoriteIds = favoriteIds,
                 onOpenSource = onOpenSource,
                 onClickManga = onClickManga,
+                onLongClickManga = onLongClickManga,
             )
         }
     }
@@ -542,6 +601,7 @@ private fun SpotlightHeroCarousel(
     heroes: ImmutableList<SpotlightMangaItem>,
     favoriteIds: Set<Long>,
     onClickManga: (Manga) -> Unit,
+    onLongClickManga: (SpotlightMangaItem) -> Unit,
     onClickRead: (Manga) -> Unit,
     onToggleFavorite: (Manga) -> Unit,
     onHeroFocused: (Manga) -> Unit,
@@ -569,6 +629,7 @@ private fun SpotlightHeroCarousel(
             totalPages = heroes.size,
             isFavorite = isFavorite,
             onClick = { onClickManga(item.manga) },
+            onLongClick = { onLongClickManga(item) },
             onClickRead = { onClickRead(item.manga) },
             onToggleFavorite = { onToggleFavorite(item.manga) },
         )
@@ -582,6 +643,7 @@ private fun SpotlightHeroCard(
     totalPages: Int,
     isFavorite: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     onClickRead: () -> Unit,
     onToggleFavorite: () -> Unit,
 ) {
@@ -592,7 +654,10 @@ private fun SpotlightHeroCard(
             .height(312.dp)
             .clip(cardShape)
             .border(mochikuCardBorderStroke(), cardShape)
-            .clickable(onClick = onClick),
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick,
+            ),
     ) {
         MangaCover.Book(
             data = item.manga.asMangaCover(),
@@ -769,6 +834,7 @@ private fun SpotlightPicksShelf(
     favoriteIds: Set<Long>,
     onOpenSource: (Long) -> Unit,
     onClickManga: (Manga) -> Unit,
+    onLongClickManga: (SpotlightMangaItem) -> Unit,
 ) {
     val subLabelColor = if (data.isTasteMatched) {
         MaterialTheme.colorScheme.primary
@@ -864,6 +930,7 @@ private fun SpotlightPicksShelf(
                             isSaved = isSaved,
                             subLabelColor = subLabelColor,
                             onClick = { onClickManga(pick.manga) },
+                            onLongClick = { onLongClickManga(pick) },
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -882,6 +949,7 @@ private fun SpotlightPickCard(
     isSaved: Boolean,
     subLabelColor: Color,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val coverShape = RoundedCornerShape(12.dp)
@@ -892,7 +960,10 @@ private fun SpotlightPickCard(
     Column(
         modifier = modifier
             .clip(coverShape)
-            .clickable(onClick = onClick),
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick,
+            ),
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Box(
@@ -1157,6 +1228,344 @@ internal fun SpotlightSourcePickerDialog(
             }
         },
         confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close")
+            }
+        },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SpotlightQuickSettingsDialog(
+    spotlightMode: LibrarySpotlightMode,
+    feedType: LibrarySpotlightFeedType,
+    sources: ImmutableList<SpotlightSourceOption>,
+    selectedSourceId: Long,
+    pinnedBarSourceIds: Set<Long>,
+    availableTasteGenres: List<String>,
+    selectedMoodGenre: String?,
+    onSelectMode: (LibrarySpotlightMode) -> Unit,
+    onSelectFeedType: (LibrarySpotlightFeedType) -> Unit,
+    onSelectMoodGenre: (String?) -> Unit,
+    onSelectSource: (Long) -> Unit,
+    onOpenFullPicker: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Library Spotlight") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                SpotlightModeAndSourceControls(
+                    spotlightMode = spotlightMode,
+                    sources = sources,
+                    selectedSourceId = selectedSourceId,
+                    pinnedBarSourceIds = pinnedBarSourceIds,
+                    onSelectMode = onSelectMode,
+                    onSelectSource = onSelectSource,
+                    onOpenFullPicker = onOpenFullPicker,
+                )
+
+                if (spotlightMode == LibrarySpotlightMode.EXTENSION_SPOTLIGHT) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    Text(
+                        text = "Feed",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        listOf(
+                            LibrarySpotlightFeedType.TASTE_POPULAR to "Taste Popular",
+                            LibrarySpotlightFeedType.LATEST to "Latest",
+                        ).forEach { (option, label) ->
+                            SpotlightChoiceChip(
+                                label = label,
+                                selected = feedType == option,
+                                onClick = { onSelectFeedType(option) },
+                            )
+                        }
+                    }
+                }
+
+                if (spotlightMode != LibrarySpotlightMode.OFF && availableTasteGenres.isNotEmpty()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    Text(
+                        text = "Taste Mood",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        SpotlightChoiceChip(
+                            label = "Auto Taste",
+                            selected = selectedMoodGenre == null,
+                            onClick = { onSelectMoodGenre(null) },
+                        )
+                        availableTasteGenres.forEach { genre ->
+                            SpotlightChoiceChip(
+                                label = genre,
+                                selected = selectedMoodGenre.equals(genre, ignoreCase = true),
+                                onClick = { onSelectMoodGenre(genre) },
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Done")
+            }
+        },
+    )
+}
+
+@Composable
+private fun SpotlightChoiceChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        colors = mochikuFilterChipColors(),
+        border = if (selected) null else mochikuCardBorderStroke(),
+        shape = CircleShape,
+        leadingIcon = if (selected) {
+            {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        } else {
+            null
+        },
+        label = {
+            Text(
+                text = label,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SpotlightPreviewDialog(
+    item: SpotlightMangaItem,
+    isFavorite: Boolean,
+    onClickRead: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onOpenDetails: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val manga = item.manga
+    var isWaitingForDetails by remember(manga.id) {
+        mutableStateOf(manga.description.isNullOrBlank() && manga.source > 0L)
+    }
+    LaunchedEffect(manga.id, manga.description) {
+        if (!manga.description.isNullOrBlank()) {
+            isWaitingForDetails = false
+        } else if (isWaitingForDetails) {
+            delay(3000)
+            isWaitingForDetails = false
+        }
+    }
+
+    val credits = remember(manga.author, manga.artist) {
+        listOfNotNull(
+            manga.author?.trim()?.takeIf { it.isNotEmpty() },
+            manga.artist?.trim()?.takeIf { it.isNotEmpty() && !it.equals(manga.author?.trim(), ignoreCase = true) },
+        ).joinToString(" • ")
+    }
+    val metaLine = remember(manga.status, item.badgeText, item.subLabel) {
+        listOfNotNull(
+            statusLabel(manga.status),
+            item.badgeText.takeIf { it.isNotBlank() },
+            item.subLabel.takeIf { it.isNotBlank() },
+        ).distinct().joinToString(" · ")
+    }
+    val genres = remember(manga.genre) {
+        manga.genre.orEmpty()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(5)
+    }
+    val synopsis = manga.description?.trim()?.takeIf { it.isNotEmpty() }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    val coverShape = RoundedCornerShape(10.dp)
+                    MangaCover.Book(
+                        data = manga.asMangaCover(),
+                        modifier = Modifier
+                            .width(86.dp)
+                            .aspectRatio(MangaCover.Book.ratio)
+                            .clip(coverShape)
+                            .border(mochikuCardBorderStroke(), coverShape),
+                        contentDescription = manga.title,
+                        shape = coverShape,
+                        scale = ContentScale.Crop,
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = manga.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (credits.isNotEmpty()) {
+                            Text(
+                                text = credits,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (metaLine.isNotEmpty()) {
+                            Text(
+                                text = metaLine,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+
+                if (genres.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        genres.forEach { genre ->
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = mochikuCardBorderStroke(),
+                            ) {
+                                Text(
+                                    text = genre,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 176.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Text(
+                        text = synopsis ?: if (isWaitingForDetails) {
+                            "Fetching synopsis…"
+                        } else {
+                            "No synopsis available."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (synopsis != null) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = onClickRead,
+                        modifier = Modifier.weight(1f),
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Read Now",
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = onToggleFavorite,
+                        modifier = Modifier.weight(1f),
+                        shape = CircleShape,
+                        border = mochikuCardBorderStroke(),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (isFavorite) Icons.Filled.Check else Icons.Outlined.Bookmark,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isFavorite) "In Library" else "Favorite",
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onOpenDetails) {
+                Text("Open Details")
+            }
+        },
+        dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("Close")
             }

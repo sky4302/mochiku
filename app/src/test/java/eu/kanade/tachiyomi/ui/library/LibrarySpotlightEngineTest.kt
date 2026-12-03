@@ -1,14 +1,19 @@
 package eu.kanade.tachiyomi.ui.library
 
+import eu.kanade.tachiyomi.source.CatalogueSource
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
+import eu.kanade.tachiyomi.source.model.MangasPage
+import eu.kanade.tachiyomi.source.model.SManga
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.library.model.LibraryManga
+import tachiyomi.domain.library.service.LibraryPreferences.LibrarySpotlightFeedType
 import tachiyomi.domain.library.service.LibraryPreferences.LibrarySpotlightMode
 import tachiyomi.domain.manga.model.Manga
 
@@ -197,4 +202,178 @@ class LibrarySpotlightEngineTest {
         updated.heroes[0].subLabel shouldBe "Fantasy, Romance, Isekai"
         updated.heroes[1].subLabel shouldBe "Drama"
     }
+
+    @Test
+    fun `applyItemDetails updates matching hero and pick descriptions and subLabels`() {
+        val hero = Manga.create().copy(id = 10L, ogTitle = "Hero", ogGenre = null, ogDescription = null)
+        val pick = Manga.create().copy(id = 20L, ogTitle = "Pick", ogGenre = null, ogDescription = null)
+        val unrelated = Manga.create().copy(id = 30L, ogTitle = "Other", ogGenre = listOf("Comedy"), ogDescription = "Keep")
+        val data = LibrarySpotlightData(
+            mode = LibrarySpotlightMode.EXTENSION_SPOTLIGHT,
+            sourceId = 99L,
+            sourceName = "TestSource",
+            matchedGenre = "Fantasy",
+            shelfTitle = "Top Picks · Fantasy",
+            heroes = persistentListOf(
+                SpotlightMangaItem(hero, "#1 FANTASY", "TestSource"),
+            ),
+            picks = persistentListOf(
+                SpotlightMangaItem(pick, "2", "TestSource"),
+                SpotlightMangaItem(unrelated, "3", "Comedy"),
+            ),
+            isTasteMatched = true,
+            fetchedAtMs = 1L,
+        )
+
+        val enrichedHero = hero.copy(ogGenre = listOf("Fantasy", "Adventure"), ogDescription = "Hero synopsis")
+        val afterHero = LibrarySpotlightEngine.applyItemDetails(data, enrichedHero)
+        afterHero.heroes[0].manga.description shouldBe "Hero synopsis"
+        afterHero.heroes[0].subLabel shouldBe "Fantasy, Adventure"
+        afterHero.picks[0].manga.description shouldBe null
+
+        val enrichedPick = pick.copy(ogGenre = listOf("Action", "Mystery"), ogDescription = "Pick synopsis")
+        val afterPick = LibrarySpotlightEngine.applyItemDetails(afterHero, enrichedPick)
+        afterPick.picks[0].manga.description shouldBe "Pick synopsis"
+        afterPick.picks[0].subLabel shouldBe "Action, Mystery"
+        afterPick.picks[1].manga.description shouldBe "Keep"
+        afterPick.picks[1].subLabel shouldBe "Comedy"
+
+        val offlineData = data.copy(
+            mode = LibrarySpotlightMode.LIBRARY_PICKS,
+            picks = persistentListOf(SpotlightMangaItem(pick, "3 UNREAD", "3 unread")),
+        )
+        val afterOfflinePick = LibrarySpotlightEngine.applyItemDetails(offlineData, enrichedPick)
+        afterOfflinePick.picks[0].manga.description shouldBe "Pick synopsis"
+        afterOfflinePick.picks[0].subLabel shouldBe "3 unread"
+    }
+
+    @Test
+    fun `buildOfflineLibrarySpotlightFromManga with moodOverride prioritizes requested genre`() {
+        val items = listOf(
+            testLibraryManga(id = 1L, title = "Romance Top 1", genres = listOf("Romance"), unread = 5L),
+            testLibraryManga(id = 2L, title = "Romance Top 2", genres = listOf("Romance"), unread = 4L),
+            testLibraryManga(id = 3L, title = "Sci-Fi Hidden Gem", genres = listOf("Sci-Fi", "Action"), unread = 2L),
+        )
+
+        val autoData = buildOfflineLibrarySpotlightFromManga(items)
+        autoData!!.matchedGenre shouldBe "Romance"
+
+        val moodData = buildOfflineLibrarySpotlightFromManga(items, moodOverride = "Sci-Fi")
+        moodData shouldNotBe null
+        moodData!!.matchedGenre shouldBe "Sci-Fi"
+        moodData.shelfTitle shouldBe "Unread Picks · Sci-Fi"
+        moodData.isTasteMatched shouldBe true
+        moodData.heroes.first().manga.id shouldBe 3L
+    }
+
+    @Test
+    fun `loadExtensionSpotlightFromSource separates feedType and moodOverride caches`(): Unit = runBlocking {
+        class TestGenreCheckBox(name: String) : Filter.CheckBox(name)
+        class TestGenreGroup(genres: List<Filter.CheckBox>) : Filter.Group<Filter.CheckBox>("Genres", genres)
+
+        class FakeSpotlightSource(override val id: Long) : CatalogueSource {
+            override val name: String = "FakeSource"
+            override val lang: String = "en"
+            override val supportsLatest: Boolean = true
+            var popularCalls = 0
+            var latestCalls = 0
+            var searchCalls = 0
+
+            override fun getFilterList(): FilterList = FilterList(
+                TestGenreGroup(listOf(TestGenreCheckBox("Sci-Fi"))),
+            )
+
+            override suspend fun getPopularManga(page: Int): MangasPage {
+                popularCalls++
+                return MangasPage(fakePage("Popular"), hasNextPage = false)
+            }
+
+            override suspend fun getLatestUpdates(page: Int): MangasPage {
+                latestCalls++
+                return MangasPage(fakePage("Latest"), hasNextPage = false)
+            }
+
+            override suspend fun getSearchManga(page: Int, query: String, filters: FilterList): MangasPage {
+                searchCalls++
+                return MangasPage(fakePage("Search"), hasNextPage = false)
+            }
+
+            private fun fakePage(prefix: String): List<SManga> = (1..6).map { idx ->
+                SManga.create().apply {
+                    url = "/$prefix/$idx"
+                    title = "$prefix $idx"
+                }
+            }
+        }
+
+        val sourceId = 99_421L
+        val source = FakeSpotlightSource(sourceId)
+        val dramaFavorites = listOf(
+            testLibraryManga(id = 10L, title = "Drama Fav", genres = listOf("Drama"), unread = 3L),
+        )
+
+        val moodData = LibrarySpotlightEngine.loadExtensionSpotlightFromSource(
+            source = source,
+            favorites = dramaFavorites,
+            feedType = LibrarySpotlightFeedType.TASTE_POPULAR,
+            moodOverride = "Sci-Fi",
+            forceRefresh = true,
+        )
+        moodData.matchedGenre shouldBe "Sci-Fi"
+        moodData.shelfTitle shouldBe "Best Picks · Sci-Fi"
+        moodData.heroes.first().manga.title shouldBe "Search 1"
+        source.searchCalls shouldBe 1
+
+        // Second request with identical key hits cache instead of re-fetching
+        LibrarySpotlightEngine.loadExtensionSpotlightFromSource(
+            source = source,
+            favorites = dramaFavorites,
+            feedType = LibrarySpotlightFeedType.TASTE_POPULAR,
+            moodOverride = "Sci-Fi",
+        )
+        source.searchCalls shouldBe 1
+
+        val latestData = LibrarySpotlightEngine.loadExtensionSpotlightFromSource(
+            source = source,
+            favorites = dramaFavorites,
+            feedType = LibrarySpotlightFeedType.LATEST,
+        )
+        latestData.shelfTitle shouldBe "Latest on FakeSource"
+        latestData.heroes.first().manga.title shouldBe "Latest 1"
+        latestData.heroes.first().badgeText shouldBe "#1 LATEST"
+        source.latestCalls shouldBe 1
+
+        val popularData = LibrarySpotlightEngine.loadExtensionSpotlightFromSource(
+            source = source,
+            favorites = dramaFavorites,
+            feedType = LibrarySpotlightFeedType.TASTE_POPULAR,
+            moodOverride = null,
+        )
+        popularData.shelfTitle shouldBe "Popular on FakeSource"
+        popularData.heroes.first().manga.title shouldBe "Popular 1"
+        source.popularCalls shouldBe 1
+    }
+
+    private fun testLibraryManga(
+        id: Long,
+        title: String,
+        genres: List<String>,
+        unread: Long,
+    ): LibraryManga = LibraryManga(
+        manga = Manga.create().copy(
+            id = id,
+            source = 1L,
+            ogTitle = title,
+            ogGenre = genres,
+        ),
+        categories = listOf(0L),
+        totalChapters = unread + 1L,
+        readCount = 1L,
+        bookmarkCount = 0L,
+        bookmarkReadCount = 0L,
+        chapterFlags = 0L,
+        latestUpload = 0L,
+        chapterFetchedAt = 0L,
+        lastRead = 0L,
+    )
 }

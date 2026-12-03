@@ -1661,6 +1661,11 @@ class LibraryScreenModel(
 
     fun setSpotlightSource(sourceId: Long) = spotlightController.selectSource(sourceId)
 
+    fun setSpotlightFeedType(feedType: LibraryPreferences.LibrarySpotlightFeedType) =
+        spotlightController.setFeedType(feedType)
+
+    fun setSpotlightMoodGenre(genre: String?) = spotlightController.setMoodGenre(genre)
+
     fun toggleSpotlightBarSource(sourceId: Long) = spotlightController.toggleBarSource(sourceId)
 
     fun refreshSpotlight() = spotlightController.refresh()
