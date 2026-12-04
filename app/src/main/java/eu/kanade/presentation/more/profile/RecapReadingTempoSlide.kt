@@ -1,0 +1,216 @@
+package eu.kanade.presentation.more.profile
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import eu.kanade.presentation.components.mochikuCardBorderStroke
+import kotlinx.coroutines.delay
+
+/**
+ * Slide 4: Highlights the user's peak 3-hour reading window and animated 24-hour reading tempo.
+ */
+@Composable
+internal fun RecapReadingTempoSlide(data: MochikuRecapData) {
+    val colorScheme = MaterialTheme.colorScheme
+    val peakRange = data.hourlyPeakRangeLabel
+    val persona = remember(data.hourlyBuckets, data.hourlyPeakHours) {
+        resolveReadingTimePersona(data.hourlyBuckets, data.hourlyPeakHours)
+    }
+    val peakSharePct = remember(data.hourlyBuckets, data.hourlyPeakHours) {
+        computePeakSharePercent(data.hourlyBuckets, data.hourlyPeakHours)
+    }
+
+    val barSweep = remember(peakRange) { Animatable(0f) }
+    LaunchedEffect(peakRange) {
+        barSweep.snapTo(0f)
+        delay(280)
+        barSweep.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+        )
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        PptxBuildIn(index = 0) {
+            Text(
+                text = "and when the clock hits",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Medium,
+                color = colorScheme.onBackground.copy(alpha = 0.75f),
+                textAlign = TextAlign.Center,
+            )
+        }
+
+        PptxBuildIn(index = 1) {
+            Text(
+                text = peakRange ?: "NO PEAK HOUR YET",
+                fontSize = if (peakRange != null) 34.sp else 30.sp,
+                lineHeight = 40.sp,
+                fontWeight = FontWeight.Black,
+                fontFamily = if (peakRange != null) FontFamily.Monospace else FontFamily.Default,
+                color = if (peakRange != null) colorScheme.primary else colorScheme.onBackground,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+
+        PptxBuildIn(index = 2) {
+            HourlyTempoChartCard(
+                buckets = data.hourlyBuckets,
+                peakHours = data.hourlyPeakHours,
+                barRevealProgress = barSweep.value,
+            )
+        }
+
+        if (persona != null && peakRange != null) {
+            PptxBuildIn(index = 3) {
+                Surface(
+                    shape = CircleShape,
+                    color = colorScheme.surfaceContainer,
+                    border = mochikuCardBorderStroke(),
+                ) {
+                    Text(
+                        text = "✦ ${persona.badgeLabel} ✦",
+                        fontSize = 12.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp),
+                    )
+                }
+            }
+
+            PptxBuildIn(index = 4) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (peakSharePct > 0) {
+                        RollingCounterText(
+                            targetValue = peakSharePct,
+                            suffix = "% of this ${data.periodNoun}'s reading happened here",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Default,
+                            color = colorScheme.onBackground,
+                        )
+                    }
+                    Text(
+                        text = persona.tagline,
+                        fontSize = 13.sp,
+                        color = colorScheme.onBackground.copy(alpha = 0.7f),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        } else {
+            PptxBuildIn(index = 3) {
+                Text(
+                    text = "Read chapters across the day to map your reading rhythm.",
+                    fontSize = 14.sp,
+                    color = colorScheme.onBackground.copy(alpha = 0.7f),
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HourlyTempoChartCard(
+    buckets: List<Long>,
+    peakHours: Set<Int>,
+    barRevealProgress: Float,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val maxWeight = buckets.maxOrNull()?.coerceAtLeast(1L) ?: 1L
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = colorScheme.surfaceContainer,
+        border = mochikuCardBorderStroke(),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(104.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                for (hr in 0 until 24) {
+                    val value = buckets.getOrElse(hr) { 0L }
+                    val isPeak = hr in peakHours
+                    val targetHeightDp = if (value <= 0L) {
+                        4f
+                    } else {
+                        8f + 92f * (value.toFloat() / maxWeight.toFloat())
+                    }
+                    val stagger = ((barRevealProgress - hr * 0.02f) / 0.52f).coerceIn(0f, 1f)
+                    val animatedHeight = (4f + (targetHeightDp - 4f) * stagger).dp
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(animatedHeight)
+                            .graphicsLayer { alpha = if (value > 0L) 0.35f + 0.65f * stagger else 0.6f }
+                            .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
+                            .background(
+                                if (isPeak) colorScheme.primary else colorScheme.surfaceContainerHighest,
+                            ),
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(2.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                listOf("00:00", "06:00", "12:00", "18:00", "23:00").forEach { label ->
+                    Text(
+                        text = label,
+                        fontSize = 9.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}

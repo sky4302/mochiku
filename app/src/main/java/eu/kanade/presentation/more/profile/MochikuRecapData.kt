@@ -29,6 +29,62 @@ internal data class HourlyTempoResult(
     val peakRangeLabel: String?,
 )
 
+enum class ReadingTimePersona(
+    val badgeLabel: String,
+    val tagline: String,
+) {
+    MIDNIGHT_READER("MIDNIGHT READER", "When everyone sleeps, your chapters begin."),
+    DAWN_READER("DAWN READER", "Fresh pages before the day gets loud."),
+    DAYLIGHT_BINGER("DAYLIGHT BINGER", "Turning panels between daylight hours."),
+    NIGHTFALL_READER("NIGHTFALL READER", "Unwinding chapter after chapter after dark."),
+}
+
+internal data class TopRankedEntry(
+    val rank: Int,
+    val stat: MochikuMangaStat,
+    val shareOfHero: Float,
+)
+
+internal fun resolveReadingTimePersona(
+    buckets: List<Long>,
+    peakHours: Set<Int>,
+): ReadingTimePersona? {
+    val dominantHour = peakHours.maxByOrNull { hr -> buckets.getOrElse(hr) { 0L } } ?: return null
+    return when (dominantHour) {
+        23, in 0..4 -> ReadingTimePersona.MIDNIGHT_READER
+        in 5..10 -> ReadingTimePersona.DAWN_READER
+        in 11..16 -> ReadingTimePersona.DAYLIGHT_BINGER
+        else -> ReadingTimePersona.NIGHTFALL_READER
+    }
+}
+
+internal fun computePeakSharePercent(
+    buckets: List<Long>,
+    peakHours: Set<Int>,
+): Int {
+    if (peakHours.isEmpty()) return 0
+    val total = buckets.sumOf { it.coerceAtLeast(0L) }
+    if (total <= 0L) return 0
+    val peakSum = peakHours.sumOf { hr -> buckets.getOrElse(hr) { 0L }.coerceAtLeast(0L) }
+    return ((peakSum.toDouble() / total.toDouble()) * 100.0).roundToInt().coerceIn(0, 100)
+}
+
+internal fun buildTopFiveEntries(topMangaList: List<MochikuMangaStat>): List<TopRankedEntry> {
+    val sliced = topMangaList.take(5)
+    val hero = sliced.firstOrNull() ?: return emptyList()
+    val useDurationRatio = hero.chaptersRead <= 0 && hero.durationMs > 0L
+    val heroWeight = if (useDurationRatio) hero.durationMs.toFloat() else hero.chaptersRead.coerceAtLeast(1).toFloat()
+    return sliced.mapIndexed { idx, stat ->
+        val weight = if (useDurationRatio) stat.durationMs.toFloat() else stat.chaptersRead.toFloat()
+        val ratio = (weight / heroWeight).coerceIn(0.08f, 1f)
+        TopRankedEntry(
+            rank = idx + 1,
+            stat = stat,
+            shareOfHero = if (idx == 0) 1f else ratio,
+        )
+    }
+}
+
 internal fun formatDurationMs(durationMs: Long, showSubMinuteLabel: Boolean = false): String {
     val safeMs = durationMs.coerceAtLeast(0L)
     val hours = safeMs / (1000L * 60L * 60L)

@@ -135,7 +135,7 @@ class MochikuRecapDataTest {
         recap.favoriteWeekday shouldBe null
         recap.percentMoreThanSecondDay shouldBe null
         buildCoverGridTiles(recap) shouldHaveSize 0
-        buildRouletteSlots(recap) shouldHaveSize 0
+        buildTopFiveEntries(recap.topMangaList) shouldHaveSize 0
     }
 
     @Test
@@ -158,15 +158,10 @@ class MochikuRecapDataTest {
         gridTiles shouldHaveSize 12
         gridTiles[4].mangaId shouldBe 1L
         gridTiles.filterIndexed { index, _ -> index != 4 }.none { it.mangaId == 1L } shouldBe true
-
-        val rouletteSlots = buildRouletteSlots(recap)
-        rouletteSlots shouldHaveSize 12
-        rouletteSlots[0].mangaId shouldBe 1L
-        rouletteSlots.drop(1).none { it.mangaId == 1L } shouldBe true
     }
 
     @Test
-    fun `cover grid and roulette fall back cleanly when only one series was read`() {
+    fun `cover grid and top five fall back cleanly when only one series was read`() {
         val satMs = epochMs(2026, 11, 14, 15)
         val entries = listOf(entry(9L, "Solo Series", "Solo Author", satMs, 25L))
         val recap = computeMonthlyRecap(
@@ -182,9 +177,40 @@ class MochikuRecapDataTest {
         gridTiles shouldHaveSize 12
         gridTiles.all { it.mangaId == 9L } shouldBe true
 
-        val rouletteSlots = buildRouletteSlots(recap)
-        rouletteSlots shouldHaveSize 12
-        rouletteSlots.all { it.mangaId == 9L } shouldBe true
+        val topFive = buildTopFiveEntries(recap.topMangaList)
+        topFive shouldHaveSize 1
+        topFive[0].rank shouldBe 1
+        topFive[0].shareOfHero shouldBe 1f
+    }
+
+    @Test
+    fun `reading persona, peak share, and top five ranking map accurately`() {
+        val buckets = LongArray(24) { 0L }.apply {
+            this[22] = 20L
+            this[23] = 50L
+            this[0] = 30L
+            this[14] = 100L
+        }.toList()
+        resolveReadingTimePersona(buckets, setOf(22, 23, 0)) shouldBe ReadingTimePersona.MIDNIGHT_READER
+        computePeakSharePercent(buckets, setOf(22, 23, 0)) shouldBe 50
+        resolveReadingTimePersona(emptyList(), emptySet()) shouldBe null
+
+        val ranked = buildTopFiveEntries(
+            (1L..7L).map { id ->
+                MochikuMangaStat(
+                    mangaId = id,
+                    title = "Series $id",
+                    author = "Author $id",
+                    cover = null,
+                    chaptersRead = (20 - id * 2).toInt(),
+                    durationMs = 1000L,
+                )
+            },
+        )
+        ranked shouldHaveSize 5
+        ranked.map { it.rank } shouldBe listOf(1, 2, 3, 4, 5)
+        ranked.first().shareOfHero shouldBe 1f
+        ranked.last().shareOfHero shouldBe (10f / 18f)
     }
 
     @Test

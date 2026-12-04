@@ -376,6 +376,16 @@ internal fun RecapCoverGridSlide(data: MochikuRecapData) {
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        hero.author?.takeIf { it.isNotBlank() }?.let { author ->
+                            Text(
+                                text = "by $author",
+                                fontSize = 12.sp,
+                                color = colorScheme.onBackground.copy(alpha = 0.72f),
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                         RollingCounterText(
                             targetValue = hero.chaptersRead,
                             suffix = " Chapters!",

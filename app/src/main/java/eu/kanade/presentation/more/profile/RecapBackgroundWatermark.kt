@@ -96,14 +96,11 @@ internal fun RecapSectionBackground(
             0 -> JourneyBackground(onBackgroundColor, baseAlpha, softAlpha)
             1 -> MonthPaceBackground(data, onBackgroundColor, baseAlpha, strongAlpha)
             2 -> FavoriteWeekdayBackground(data, onBackgroundColor, softAlpha, strongAlpha)
-            3 -> CenteredSingleSweepBackground(
-                text = "MOCHIKU",
-                angle = -8f,
-                color = onBackgroundColor.copy(alpha = baseAlpha),
-            )
+            3 -> ReadingTempoBackground(data, onBackgroundColor, baseAlpha, strongAlpha)
             4 -> CoverGridBackground(data, onBackgroundColor, baseAlpha, strongAlpha)
-            5 -> MilestoneBackground(data, onBackgroundColor, softAlpha, baseAlpha, strongAlpha)
-            6 -> ThermalReceiptBackground(onBackgroundColor, softAlpha, strongAlpha)
+            5 -> TopFiveBackground(data, onBackgroundColor, baseAlpha, strongAlpha)
+            6 -> MilestoneBackground(data, onBackgroundColor, softAlpha, baseAlpha, strongAlpha)
+            7 -> ThermalReceiptBackground(onBackgroundColor, softAlpha, strongAlpha)
             else -> ConclusionBackground(data, onBackgroundColor, baseAlpha, strongAlpha)
         }
     }
@@ -282,6 +279,65 @@ private fun CenteredSingleSweepBackground(
                 durationMs = 26_000,
             )
         }
+    }
+}
+
+@Composable
+private fun ReadingTempoBackground(
+    data: MochikuRecapData?,
+    onBackgroundColor: Color,
+    baseAlpha: Float,
+    strongAlpha: Float,
+) {
+    val peakLabel = data?.hourlyPeakRangeLabel ?: "MOCHIKU TEMPO"
+    val persona = remember(data?.hourlyBuckets, data?.hourlyPeakHours) {
+        data?.let { resolveReadingTimePersona(it.hourlyBuckets, it.hourlyPeakHours)?.badgeLabel }
+    } ?: "24H RHYTHM"
+    Box(
+        modifier = Modifier.fillMaxSize().clipToBounds(),
+        contentAlignment = Alignment.Center,
+    ) {
+        TiltedWatermarkBands(
+            rotationDegrees = -12f,
+            spacingDp = 16f,
+            baseColor = onBackgroundColor,
+            baseAlpha = baseAlpha,
+            softAlpha = strongAlpha,
+            bands = listOf(
+                WatermarkBandSpec("24-HOUR RHYTHM · ARCHIVE ·", 14.sp, isMono = true, durationMs = 16_000, alphaFactor = strongAlpha / baseAlpha),
+                WatermarkBandSpec(peakLabel, 90.sp, isMono = true, reverse = true, durationMs = 24_000),
+                WatermarkBandSpec(persona, 88.sp, isOutline = true, durationMs = 20_000, alphaFactor = strongAlpha / baseAlpha),
+                WatermarkBandSpec("PEAK READING TEMPO ·", 14.sp, isMono = true, reverse = true, durationMs = 18_000, alphaFactor = strongAlpha / baseAlpha),
+            ),
+        )
+    }
+}
+
+@Composable
+private fun TopFiveBackground(
+    data: MochikuRecapData?,
+    onBackgroundColor: Color,
+    baseAlpha: Float,
+    strongAlpha: Float,
+) {
+    val period = (data?.periodDisplayTitle ?: "RECAP").uppercase(Locale.ENGLISH)
+    Box(
+        modifier = Modifier.fillMaxSize().clipToBounds(),
+        contentAlignment = Alignment.Center,
+    ) {
+        TiltedWatermarkBands(
+            rotationDegrees = -16f,
+            spacingDp = 18f,
+            baseColor = onBackgroundColor,
+            baseAlpha = baseAlpha,
+            softAlpha = strongAlpha,
+            bands = listOf(
+                WatermarkBandSpec("TOP 5 READS · $period ARCHIVE ·", 14.sp, isMono = true, durationMs = 16_000, alphaFactor = strongAlpha / baseAlpha),
+                WatermarkBandSpec("#1  #2  #3  #4  #5", 92.sp, isMono = true, reverse = true, durationMs = 22_000),
+                WatermarkBandSpec("LEADERBOARD ·", 88.sp, isOutline = true, durationMs = 20_000, alphaFactor = strongAlpha / baseAlpha),
+                WatermarkBandSpec("MOCHIKU PODIUM · $period ·", 14.sp, isMono = true, reverse = true, durationMs = 17_000, alphaFactor = strongAlpha / baseAlpha),
+            ),
+        )
     }
 }
 

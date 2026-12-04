@@ -84,7 +84,7 @@ import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.sin
 
-private const val TOTAL_RECAP_SLIDES = 8
+private const val TOTAL_RECAP_SLIDES = 9
 
 @Composable
 fun MochikuStoryRecapDialog(
@@ -313,11 +313,8 @@ fun MochikuStoryRecapDialog(
                                 },
                                 label = "recapSceneTransition",
                             ) { targetSlide ->
-                                if (targetSlide == 3 || targetSlide == 4) {
-                                    when (targetSlide) {
-                                        3 -> RecapRouletteSlide(loadedData)
-                                        else -> RecapCoverGridSlide(loadedData)
-                                    }
+                                if (targetSlide == 4) {
+                                    RecapCoverGridSlide(loadedData)
                                 } else {
                                     Box(
                                         modifier = Modifier
@@ -339,14 +336,16 @@ fun MochikuStoryRecapDialog(
                                                 chaptersRead = loadedData.monthChaptersRead,
                                             )
                                             2 -> SlideFavoriteWeekday(loadedData)
-                                            5 -> SlideMilestoneChapters(loadedData)
-                                            6 -> RecapThermalReceiptSlide(
+                                            3 -> RecapReadingTempoSlide(loadedData)
+                                            5 -> RecapTopFiveSlide(loadedData)
+                                            6 -> SlideMilestoneChapters(loadedData)
+                                            7 -> RecapThermalReceiptSlide(
                                                 username = username,
                                                 cardNumber = cardNumber,
                                                 data = loadedData,
                                                 onContinue = ::advanceSlide,
                                             )
-                                            7 -> SlideConclusion(
+                                            8 -> SlideConclusion(
                                                 username = username,
                                                 cardNumber = cardNumber,
                                                 joinedDate = joinedDate,
