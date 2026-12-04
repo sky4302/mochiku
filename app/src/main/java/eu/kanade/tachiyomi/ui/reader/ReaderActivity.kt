@@ -459,6 +459,7 @@ class ReaderActivity : BaseActivity() {
                         PanelPrintDialog(
                             imageUri = printDialog.imageUri,
                             metadata = printDialog.metadata,
+                            initialFocusYFraction = printDialog.initialFocusYFraction,
                             onDismissRequest = onDismissRequest,
                         )
                     }
@@ -1188,8 +1189,14 @@ class ReaderActivity : BaseActivity() {
      * Called from the viewer whenever a [page] is long clicked. A bottom sheet with a list of
      * actions to perform is shown.
      */
-    fun onPageLongTap(page: ReaderPage, /* SY --> */ extraPage: ReaderPage? = null /* SY <-- */) {
-        viewModel.openPageDialog(page, /* SY --> */ extraPage /* SY <-- */)
+    fun onPageLongTap(
+        page: ReaderPage,
+        /* SY --> */
+        extraPage: ReaderPage? = null,
+        /* SY <-- */
+        focusYFraction: Float = 0f,
+    ) {
+        viewModel.openPageDialog(page, /* SY --> */ extraPage, /* SY <-- */ focusYFraction)
     }
 
     /**

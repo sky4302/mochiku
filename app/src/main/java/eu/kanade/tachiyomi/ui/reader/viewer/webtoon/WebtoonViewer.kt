@@ -153,7 +153,12 @@ class WebtoonViewer(
                     val position = recycler.getChildAdapterPosition(child)
                     val item = adapter.items.getOrNull(position)
                     if (item is ReaderPage) {
-                        activity.onPageLongTap(item)
+                        val focusYFraction = if (child.height > 0) {
+                            ((event.y - child.top) / child.height.toFloat()).coerceIn(0f, 1f)
+                        } else {
+                            0f
+                        }
+                        activity.onPageLongTap(item, focusYFraction = focusYFraction)
                         return@f true
                     }
                 }

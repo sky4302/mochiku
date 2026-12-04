@@ -320,6 +320,10 @@
     <string name="print_crop_fit">Fit page</string>
     <string name="print_crop_fill">Fill crop</string>
     <string name="print_crop_reset">Reset crop</string>
+    <string name="print_crop_scroll">Scroll</string>
+    <string name="print_crop_chapter">Chapter</string>
+    <string name="print_crop_earlier">Earlier</string>
+    <string name="print_crop_later">Later</string>
     <string name="print_crop_hint">Drag or pinch inside the artwork to frame a panel.</string>
     <string name="print_quote_hint">Optional quote or note…</string>
     <string name="print_hide_chapter">Hide chapter #</string>

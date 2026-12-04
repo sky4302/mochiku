@@ -1,42 +1,115 @@
 package eu.kanade.presentation.reader.print
 
+import io.kotest.matchers.booleans.shouldBeFalse
+import io.kotest.matchers.booleans.shouldBeTrue
 import io.kotest.matchers.floats.shouldBeWithinPercentageOf
+import io.kotest.matchers.ints.shouldBeLessThanOrEqual
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 
 class PanelPrintModelsTest {
 
     @Test
-    fun `PanelCropState clamps zoom and zeroes pan when unzoomed Fit Page`() {
+    fun `PanelCropState clamps zoom up to 8x and keeps Fit bounds tight when unzoomed`() {
+        val sliceAspect = 2f / 3f
+        val frameAspect = 4f / 5f
         val base = PanelCropState()
-        base.maxPanFraction() shouldBe 0f
 
-        val pannedWhileFit = base.withPanDelta(dxFraction = 0.5f, dyFraction = -0.4f)
+        val pannedWhileFit = base.withPanDelta(
+            dxFraction = 0.5f,
+            dyFraction = -0.4f,
+            sliceAspect = sliceAspect,
+            frameAspect = frameAspect,
+        )
         pannedWhileFit.panXFraction shouldBe 0f
         pannedWhileFit.panYFraction shouldBe 0f
 
-        val overZoomed = base.withZoom(5f)
+        val overZoomed = base.withZoom(15f, sliceAspect, frameAspect)
         overZoomed.zoom shouldBe PanelCropState.MAX_ZOOM
 
-        val underZoomed = base.withZoom(0.2f)
+        val underZoomed = base.withZoom(0.2f, sliceAspect, frameAspect)
         underZoomed.zoom shouldBe PanelCropState.MIN_ZOOM
     }
 
     @Test
-    fun `PanelCropState allows bounded panning when fillFrame or zoomed`() {
-        val filled = PanelCropState().withFillFrame(true)
-        filled.fillFrame shouldBe true
-        filled.zoom.shouldBeWithinPercentageOf(1.25f, 0.01)
+    fun `computeChapterWindow keeps 1-page full chapter strip inside GPU-safe window centered on anchor`() {
+        val window = computeChapterWindow(
+            imageWidth = 800,
+            imageHeight = 80_000,
+            focusYFraction = 0.62f,
+        )
+        window.isWindowedChapter.shouldBeTrue()
+        window.windowHeight shouldBe 3200
+        window.windowStartY shouldBe 48_000
+        window.windowEndY shouldBe 51_200
 
-        val limit = filled.maxPanFraction()
-        val panned = filled.withPanDelta(dxFraction = 10f, dyFraction = -10f)
-        panned.panXFraction.shouldBeWithinPercentageOf(limit, 0.01)
-        panned.panYFraction.shouldBeWithinPercentageOf(-limit, 0.01)
+        val crop = initialCropForSlice(window, focusYFraction = 0.62f, frameAspect = 0.8f)
+        crop.fillFrame.shouldBeTrue()
+        crop.zoom shouldBe 1f
+        crop.panYFraction.shouldBeWithinPercentageOf(0f, 0.5)
 
-        // Zooming back down to 1.0f fit re-clamps existing pan offsets safely
-        val reset = panned.copy(fillFrame = false).withZoom(1f)
-        reset.panXFraction shouldBe 0f
-        reset.panYFraction shouldBe 0f
+        val tileRanges = buildSliceTileRanges(window.windowStartY, window.windowEndY)
+        tileRanges.size shouldBe 2
+        tileRanges.forEach { range ->
+            (range.last - range.first + 1) shouldBeLessThanOrEqual PanelCropState.MAX_GPU_TILE_HEIGHT_PX
+        }
+    }
+
+    @Test
+    fun `initialCropForSlice opens medium tall webtoon in top-anchored width fit and covers full scroll range`() {
+        val window = computeChapterWindow(
+            imageWidth = 800,
+            imageHeight = 6_000,
+            focusYFraction = 0f,
+        )
+        window.isWindowedChapter.shouldBeFalse()
+
+        val frameAspect = 0.8f // sliceAspect = 800/6000 = 0.1333 -> baseHeightRatio = 6.0 -> maxPanY = 2.5
+        val bounds = computeCropBounds(window.sliceAspect, frameAspect, zoom = 1f, fillFrame = true)
+        bounds.maxPanYFraction.shouldBeWithinPercentageOf(2.5f, 0.1)
+
+        val initial = initialCropForSlice(window, focusYFraction = 0f, frameAspect = frameAspect)
+        initial.fillFrame.shouldBeTrue()
+        initial.panYFraction.shouldBeWithinPercentageOf(2.5f, 0.1)
+        initial.verticalScrollFraction(window.sliceAspect, frameAspect).shouldBeWithinPercentageOf(0f, 0.1)
+
+        val bottom = initial.withVerticalScrollFraction(1f, window.sliceAspect, frameAspect)
+        bottom.panYFraction.shouldBeWithinPercentageOf(-2.5f, 0.1)
+    }
+
+    @Test
+    fun `stepChapterWindow maintains world Y continuity across 50 percent overlap steps`() {
+        val frameAspect = 0.8f
+        val startWindow = computeChapterWindow(imageWidth = 800, imageHeight = 80_000, focusYFraction = 0.4f)
+        val startCrop = initialCropForSlice(startWindow, focusYFraction = 0.4f, frameAspect = frameAspect)
+            .withVerticalScrollFraction(0.85f, startWindow.sliceAspect, frameAspect)
+
+        val beforeWorldY = viewportCenterWorldY(startWindow, startCrop, frameAspect)
+        val (nextWindow, nextCrop) = stepChapterWindow(startWindow, startCrop, frameAspect, stepDirection = 1)
+
+        nextWindow.windowStartY shouldBe startWindow.windowStartY + 1600
+        val afterWorldY = viewportCenterWorldY(nextWindow, nextCrop, frameAspect)
+        kotlin.math.abs(afterWorldY - beforeWorldY) shouldBeLessThanOrEqual 2
+    }
+
+    @Test
+    fun `applyGestureTransform keeps pinch focal point fixed under centroid`() {
+        val sliceAspect = 2f / 3f
+        val frameAspect = 4f / 5f
+        val start = PanelCropState(zoom = 1f, panXFraction = 0f, panYFraction = 0f, fillFrame = false)
+
+        val zoomed = start.applyGestureTransform(
+            panDxFraction = 0f,
+            panDyFraction = 0f,
+            zoomChange = 2f,
+            focalXFromCenter = 0.25f,
+            focalYFromCenter = 0.15f,
+            sliceAspect = sliceAspect,
+            frameAspect = frameAspect,
+        )
+        zoomed.zoom.shouldBeWithinPercentageOf(2f, 0.01)
+        zoomed.panXFraction.shouldBeWithinPercentageOf(-0.25f, 0.5)
+        zoomed.panYFraction.shouldBeWithinPercentageOf(-0.15f, 0.5)
     }
 
     @Test

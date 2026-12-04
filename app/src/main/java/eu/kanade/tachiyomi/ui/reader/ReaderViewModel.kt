@@ -1209,8 +1209,14 @@ class ReaderViewModel @JvmOverloads constructor(
         mutableState.update { it.copy(dialog = Dialog.OrientationModeSelect) }
     }
 
-    fun openPageDialog(page: ReaderPage/* SY --> */, extraPage: ReaderPage? = null/* SY <-- */) {
-        mutableState.update { it.copy(dialog = Dialog.PageActions(page, extraPage)) }
+    fun openPageDialog(
+        page: ReaderPage,
+        /* SY --> */
+        extraPage: ReaderPage? = null,
+        /* SY <-- */
+        focusYFraction: Float = 0f,
+    ) {
+        mutableState.update { it.copy(dialog = Dialog.PageActions(page, extraPage, focusYFraction)) }
     }
 
     fun openSettingsDialog() {
@@ -1463,6 +1469,11 @@ class ReaderViewModel @JvmOverloads constructor(
                         ),
                     )
                 }
+                val initialFocusYFraction = if (useCombined && secondPage != null) {
+                    0.5f
+                } else {
+                    pageDialog.focusYFraction.coerceIn(0f, 1f)
+                }
                 val metadata = PanelPrintMetadata(
                     mangaTitle = manga.title,
                     author = manga.author?.takeIf { it.isNotBlank() }
@@ -1471,7 +1482,13 @@ class ReaderViewModel @JvmOverloads constructor(
                     pageLabel = pageLabel,
                 )
                 mutableState.update {
-                    it.copy(dialog = Dialog.PanelPrint(imageUri = uri, metadata = metadata))
+                    it.copy(
+                        dialog = Dialog.PanelPrint(
+                            imageUri = uri,
+                            metadata = metadata,
+                            initialFocusYFraction = initialFocusYFraction,
+                        ),
+                    )
                 }
             } catch (e: Throwable) {
                 logcat(LogPriority.ERROR, e)
@@ -1622,12 +1639,16 @@ class ReaderViewModel @JvmOverloads constructor(
             // SY -->
             val extraPage: ReaderPage? = null,
             // SY <--
+            // KMK -->
+            val focusYFraction: Float = 0f,
+            // KMK <--
         ) : Dialog
 
         // KMK -->
         data class PanelPrint(
             val imageUri: Uri,
             val metadata: PanelPrintMetadata,
+            val initialFocusYFraction: Float = 0f,
         ) : Dialog
         // KMK <--
 
