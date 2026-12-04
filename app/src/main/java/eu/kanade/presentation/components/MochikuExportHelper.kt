@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -80,17 +81,24 @@ internal fun rememberHighResExportController(): HighResExportController {
     return remember(exportLayer) { HighResExportController(exportLayer) }
 }
 
+internal fun calculateHighResExportScale(
+    previewSize: Size,
+    targetSize: IntSize,
+): Pair<Float, Float> {
+    val sx = targetSize.width.toFloat() / previewSize.width.coerceAtLeast(1f)
+    val sy = targetSize.height.toFloat() / previewSize.height.coerceAtLeast(1f)
+    return sx to sy
+}
+
 internal fun Modifier.recordHighResExport(
     controller: HighResExportController,
 ): Modifier = drawWithContent {
     this@drawWithContent.drawContent()
     val request = controller.pendingCapture
     if (request != null && !request.recorded.isCompleted) {
-        val dstW = request.targetSize.width
-        val dstH = request.targetSize.height
+        // Capture preview bounds BEFORE exportLayer.record mutates drawContext.size to targetSize.
+        val (sx, sy) = calculateHighResExportScale(size, request.targetSize)
         controller.exportLayer.record(size = request.targetSize) {
-            val sx = dstW / this@drawWithContent.size.width.coerceAtLeast(1f)
-            val sy = dstH / this@drawWithContent.size.height.coerceAtLeast(1f)
             scale(scaleX = sx, scaleY = sy, pivot = Offset.Zero) {
                 this@drawWithContent.drawContent()
             }
