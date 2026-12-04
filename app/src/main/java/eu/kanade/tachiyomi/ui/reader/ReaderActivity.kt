@@ -75,6 +75,7 @@ import eu.kanade.presentation.reader.ReaderPageIndicator
 import eu.kanade.presentation.reader.ReadingModeSelectDialog
 import eu.kanade.presentation.reader.appbars.NavBarType
 import eu.kanade.presentation.reader.appbars.ReaderAppBars
+import eu.kanade.presentation.reader.print.PanelPrintDialog
 import eu.kanade.presentation.reader.settings.ReaderSettingsDialog
 import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.tachiyomi.R
@@ -445,8 +446,24 @@ class ReaderActivity : BaseActivity() {
                             }
                         },
                         hasExtraPage = (state.dialog as? ReaderViewModel.Dialog.PageActions)?.extraPage != null,
+                        // KMK -->
+                        onPanelPrint = viewModel::openPanelPrint,
+                        // KMK <--
                     )
                 }
+
+                // KMK -->
+                is ReaderViewModel.Dialog.PanelPrint -> {
+                    val printDialog = state.dialog as? ReaderViewModel.Dialog.PanelPrint
+                    if (printDialog != null) {
+                        PanelPrintDialog(
+                            imageUri = printDialog.imageUri,
+                            metadata = printDialog.metadata,
+                            onDismissRequest = onDismissRequest,
+                        )
+                    }
+                }
+                // KMK <--
 
                 is ReaderViewModel.Dialog.ChapterList -> {
                     var chapters by remember {

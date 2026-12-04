@@ -19,6 +19,7 @@ import eu.kanade.domain.track.interactor.TrackChapter
 import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.manga.components.ChapterDownloadAction
+import eu.kanade.presentation.reader.print.PanelPrintMetadata
 import eu.kanade.tachiyomi.data.database.models.toDomainChapter
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.DownloadProvider
@@ -1420,6 +1421,65 @@ class ReaderViewModel @JvmOverloads constructor(
     }
     // SY <--
 
+    // KMK -->
+    fun openPanelPrint(useCombined: Boolean = false) {
+        val pageDialog = state.value.dialog as? Dialog.PageActions ?: return
+        val firstPage = pageDialog.page
+        val secondPage = pageDialog.extraPage
+        val manga = manga ?: return
+        if (firstPage.status != Page.State.Ready) return
+        if (useCombined && secondPage?.status != Page.State.Ready) return
+
+        val viewer = state.value.viewer as? PagerViewer
+        val context = Injekt.get<Application>()
+        val destDir = context.cacheImageDir
+        val chapter = firstPage.chapter.chapter
+        val pageLabel = if (useCombined && secondPage != null) {
+            "P. ${firstPage.number}-${secondPage.number}"
+        } else {
+            "P. ${firstPage.number}"
+        }
+
+        viewModelScope.launchNonCancellable {
+            try {
+                destDir.deleteRecursively()
+                val uri = if (useCombined && secondPage != null && viewer != null) {
+                    val isLTR = (viewer !is R2LPagerViewer) xor (viewer.config.invertDoublePages)
+                    val bg = viewer.config.pageCanvasColor
+                    saveImages(
+                        page1 = firstPage,
+                        page2 = secondPage,
+                        isLTR = isLTR,
+                        bg = bg,
+                        location = Location.Cache,
+                        manga = manga,
+                    )
+                } else {
+                    imageSaver.save(
+                        image = Image.Page(
+                            inputStream = firstPage.stream!!,
+                            name = generateFilename(manga, firstPage),
+                            location = Location.Cache,
+                        ),
+                    )
+                }
+                val metadata = PanelPrintMetadata(
+                    mangaTitle = manga.title,
+                    author = manga.author?.takeIf { it.isNotBlank() }
+                        ?: manga.artist?.takeIf { it.isNotBlank() },
+                    chapterName = chapter.name,
+                    pageLabel = pageLabel,
+                )
+                mutableState.update {
+                    it.copy(dialog = Dialog.PanelPrint(imageUri = uri, metadata = metadata))
+                }
+            } catch (e: Throwable) {
+                logcat(LogPriority.ERROR, e)
+            }
+        }
+    }
+    // KMK <--
+
     /**
      * Sets the image of the selected page as cover and notifies the UI of the result.
      */
@@ -1563,6 +1623,13 @@ class ReaderViewModel @JvmOverloads constructor(
             val extraPage: ReaderPage? = null,
             // SY <--
         ) : Dialog
+
+        // KMK -->
+        data class PanelPrint(
+            val imageUri: Uri,
+            val metadata: PanelPrintMetadata,
+        ) : Dialog
+        // KMK <--
 
         // SY -->
         data object AutoScrollHelp : Dialog

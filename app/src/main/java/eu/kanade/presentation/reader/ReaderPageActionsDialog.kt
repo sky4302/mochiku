@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.FilterFrames
 import androidx.compose.material.icons.outlined.Photo
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Share
@@ -39,6 +40,9 @@ fun ReaderPageActionsDialog(
     onSaveCombined: () -> Unit,
     hasExtraPage: Boolean,
     // SY <--
+    // KMK -->
+    onPanelPrint: (useCombined: Boolean) -> Unit = {},
+    // KMK <--
 ) {
     var showSetCoverDialog by remember { mutableStateOf(false) }
     // SY -->
@@ -194,6 +198,33 @@ fun ReaderPageActionsDialog(
                     )
                 }
             }
+            // KMK -->
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+            ) {
+                if (hasExtraPage) {
+                    ActionButton(
+                        modifier = Modifier.weight(1f),
+                        title = stringResource(KMR.strings.action_panel_print_first),
+                        icon = Icons.Outlined.FilterFrames,
+                        onClick = { onPanelPrint(false) },
+                    )
+                    ActionButton(
+                        modifier = Modifier.weight(1f),
+                        title = stringResource(KMR.strings.action_panel_print_spread),
+                        icon = Icons.Outlined.FilterFrames,
+                        onClick = { onPanelPrint(true) },
+                    )
+                } else {
+                    ActionButton(
+                        modifier = Modifier.weight(1f),
+                        title = stringResource(KMR.strings.action_panel_print),
+                        icon = Icons.Outlined.FilterFrames,
+                        onClick = { onPanelPrint(false) },
+                    )
+                }
+            }
+            // KMK <--
         }
     }
 

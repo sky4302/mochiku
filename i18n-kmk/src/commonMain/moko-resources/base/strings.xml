@@ -303,4 +303,28 @@
     <string name="grid_saved_gallery">Saved grid to Pictures/Mochiku/Grids</string>
     <string name="grid_export_failed">Failed to export grid image</string>
     <string name="grid_empty_library">Add series to your library to build a 3×3 grid.</string>
+    <!-- Mochiku Panel Print -->
+    <string name="action_panel_print">Panel Print</string>
+    <string name="action_panel_print_first">Print 1st page</string>
+    <string name="action_panel_print_spread">Print spread</string>
+    <string name="print_studio_title">Panel Print</string>
+    <string name="print_tab_frame">Frame</string>
+    <string name="print_tab_crop">Crop</string>
+    <string name="print_tab_caption">Caption</string>
+    <string name="print_style_matte">Gallery Matte</string>
+    <string name="print_style_zine">Zine Editorial</string>
+    <string name="print_style_sheet">Contact Sheet</string>
+    <string name="print_finish_ink">Pure Ink</string>
+    <string name="print_finish_paper">Warm Paper</string>
+    <string name="print_finish_tint">Auto Tint</string>
+    <string name="print_crop_fit">Fit page</string>
+    <string name="print_crop_fill">Fill crop</string>
+    <string name="print_crop_reset">Reset crop</string>
+    <string name="print_crop_hint">Drag or pinch inside the artwork to frame a panel.</string>
+    <string name="print_quote_hint">Optional quote or note…</string>
+    <string name="print_hide_chapter">Hide chapter #</string>
+    <string name="print_save_png">Save PNG</string>
+    <string name="print_share">Share Print</string>
+    <string name="print_saved_gallery">Saved print to Pictures/Mochiku/Prints</string>
+    <string name="print_export_failed">Failed to export panel print</string>
 </resources>
