@@ -280,4 +280,27 @@
     <string name="stamp_marathon_desc">Read 30 chapters in a single day.</string>
     <string name="stamp_finisher_title">Series Finisher</string>
     <string name="stamp_finisher_desc">Finish every chapter of a completed series with 5 or more chapters.</string>
+    <!-- Mochiku Manga 3x3 Grid -->
+    <string name="action_manga_grid">3×3 Grid</string>
+    <string name="grid_studio_title">Manga 3×3</string>
+    <string name="grid_layout_classic">Classic 3×3</string>
+    <string name="grid_layout_index">Archivist Index</string>
+    <string name="grid_layout_hero8">Hero #1 + 8</string>
+    <string name="grid_finish_ink">Ink Dark</string>
+    <string name="grid_finish_paper">Paper Cream</string>
+    <string name="grid_finish_palette">Cover Palette</string>
+    <string name="grid_tab_layout">Layout</string>
+    <string name="grid_tab_style">Style</string>
+    <string name="grid_tab_title">Title</string>
+    <string name="grid_toggle_ranks">Ranks 1–9</string>
+    <string name="grid_toggle_rounded">Rounded</string>
+    <string name="grid_toggle_hide_user">Hide username</string>
+    <string name="grid_swap_hint">Tap two tiles to swap positions</string>
+    <string name="grid_replace_slot">Replace slot #%1$d</string>
+    <string name="grid_picker_search">Filter library…</string>
+    <string name="grid_save_png">Save PNG</string>
+    <string name="grid_share">Share 3×3</string>
+    <string name="grid_saved_gallery">Saved grid to Pictures/Mochiku/Grids</string>
+    <string name="grid_export_failed">Failed to export grid image</string>
+    <string name="grid_empty_library">Add series to your library to build a 3×3 grid.</string>
 </resources>

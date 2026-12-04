@@ -90,6 +90,7 @@ data class MochikuRecapData(
     val hourlyBuckets: List<Long> = List(HOURS_IN_DAY) { 0L },
     val hourlyPeakHours: Set<Int> = emptySet(),
     val hourlyPeakRangeLabel: String? = null,
+    val gridSeedCandidates: List<MochikuMangaStat> = emptyList(),
 ) {
     val isYearMode: Boolean
         get() = rangeMode == RecapRangeMode.YEAR
@@ -240,6 +241,39 @@ internal fun computeRecapStats(
 
     val topMangaList = mangaById.take(MAX_RECAP_ENTRIES)
     val heroManga = topMangaList.firstOrNull()
+    val seenGridIds = topMangaList.map { it.mangaId }.toMutableSet()
+    val libraryGridPadding = if (topMangaList.size >= 9) {
+        emptyList()
+    } else {
+        libraryMangaList
+            .asSequence()
+            .filter { seenGridIds.add(it.manga.id) }
+            .sortedWith(
+                compareByDescending<LibraryManga> { it.readCount }
+                    .thenByDescending { it.lastRead }
+                    .thenBy { it.manga.id },
+            )
+            .take(9 - topMangaList.size)
+            .map { lib ->
+                MochikuMangaStat(
+                    mangaId = lib.manga.id,
+                    title = lib.manga.title.ifBlank { "Manga #${lib.manga.id}" },
+                    author = lib.manga.author?.takeIf { it.isNotBlank() }
+                        ?: lib.manga.artist?.takeIf { it.isNotBlank() },
+                    cover = MangaCover(
+                        mangaId = lib.manga.id,
+                        sourceId = lib.manga.source,
+                        isMangaFavorite = lib.manga.favorite,
+                        ogUrl = lib.manga.thumbnailUrl,
+                        lastModified = lib.manga.coverLastModified,
+                    ),
+                    chaptersRead = lib.readCount.toInt(),
+                    durationMs = 0L,
+                )
+            }
+            .toList()
+    }
+    val gridSeedCandidates = (topMangaList + libraryGridPadding).take(9)
 
     val topAuthorList = mangaById
         .filter { !it.author.isNullOrBlank() }
@@ -316,6 +350,7 @@ internal fun computeRecapStats(
         hourlyBuckets = hourlyTempo.buckets,
         hourlyPeakHours = hourlyTempo.peakHours,
         hourlyPeakRangeLabel = hourlyTempo.peakRangeLabel,
+        gridSeedCandidates = gridSeedCandidates,
     )
 }
 

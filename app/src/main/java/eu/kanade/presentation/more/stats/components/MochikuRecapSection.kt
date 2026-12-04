@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Receipt
 import androidx.compose.material.icons.outlined.Share
@@ -88,6 +89,7 @@ fun MochikuRecapSection(
     var showEditProfileDialog by remember { mutableStateOf(false) }
     var showReceiptDialog by remember { mutableStateOf(false) }
     var showStoryDialog by remember { mutableStateOf(false) }
+    var showGridDialog by remember { mutableStateOf(false) }
     var startWithCardVerify by remember { mutableStateOf(false) }
     // KMK -->
     var shareInitialPage by remember { mutableStateOf<Int?>(null) }
@@ -346,6 +348,13 @@ fun MochikuRecapSection(
                             modifier = Modifier.weight(1f),
                         )
                     }
+
+                    RecapSecondaryButton(
+                        label = stringResource(KMR.strings.action_manga_grid),
+                        icon = Icons.Outlined.GridView,
+                        onClick = { showGridDialog = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }
@@ -506,6 +515,14 @@ fun MochikuRecapSection(
             data = shareData,
             initialPage = shareInitialPage!!,
             onDismissRequest = { shareInitialPage = null },
+        )
+    }
+
+    if (showGridDialog) {
+        MangaGridDialog(
+            initialCandidates = recapData?.gridSeedCandidates.orEmpty(),
+            username = username,
+            onDismissRequest = { showGridDialog = false },
         )
     }
     // KMK <--
