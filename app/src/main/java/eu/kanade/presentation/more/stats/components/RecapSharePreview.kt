@@ -1,14 +1,18 @@
 package eu.kanade.presentation.more.stats.components
 
-import android.content.Context
-import android.graphics.Bitmap
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -23,13 +27,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,11 +53,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -59,25 +61,29 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import eu.kanade.tachiyomi.util.storage.getUriCompat
-import eu.kanade.tachiyomi.util.system.toShareIntent
+import eu.kanade.presentation.components.mochikuCardBorderStroke
+import eu.kanade.presentation.components.mochikuFilterChipColors
+import eu.kanade.presentation.components.recordHighResExport
+import eu.kanade.presentation.components.rememberHighResExportController
+import eu.kanade.presentation.components.saveBitmapToPicturesSubfolder
+import eu.kanade.presentation.components.shareBitmapPng
 import eu.kanade.tachiyomi.util.system.toast
 import exh.log.xLogE
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
-import java.io.File
-import java.io.FileOutputStream
-import java.util.concurrent.TimeUnit
 
-private const val PAGE_RECEIPT = 0
-private const val PAGE_READER_ID = 1
-private const val PAGE_BARCODE = 2
-internal const val PAGE_STAMPS = 3
-private const val PAGE_COUNT = 4
+internal const val PAGE_TOP_FIVE = 0
+internal const val PAGE_TEMPO = 1
+internal const val PAGE_RECEIPT = 2
+internal const val PAGE_READER_ID = 3
+internal const val PAGE_BARCODE = 4
+internal const val PAGE_STAMPS = 5
+private const val PAGE_COUNT = 6
+
+private const val STORY_EXPORT_WIDTH_PX = 1080
+private const val STORY_EXPORT_HEIGHT_PX = 1920
 
 @Composable
 fun RecapSharePreviewDialog(
@@ -98,24 +104,81 @@ fun RecapSharePreviewDialog(
     var isExporting by remember { mutableStateOf(false) }
     var isReaderIdImageReady by remember(data.photoPath) { mutableStateOf(data.photoPath == null) }
 
-    val receiptLayer = rememberGraphicsLayer()
-    val readerIdLayer = rememberGraphicsLayer()
-    val barcodeLayer = rememberGraphicsLayer()
-    val stampsLayer = rememberGraphicsLayer()
-    val layers = remember(receiptLayer, readerIdLayer, barcodeLayer, stampsLayer) {
-        listOf(receiptLayer, readerIdLayer, barcodeLayer, stampsLayer)
-    }
+    val exportController = rememberHighResExportController()
 
     val isCurrentPageReady = when (pagerState.currentPage) {
         PAGE_READER_ID -> hideDetails || isReaderIdImageReady
         else -> true
     }
 
-    val currentPageLabel = when (pagerState.currentPage) {
-        PAGE_RECEIPT -> stringResource(KMR.strings.recap_share_card_receipt)
-        PAGE_READER_ID -> stringResource(KMR.strings.recap_share_card_id)
-        PAGE_BARCODE -> stringResource(KMR.strings.recap_share_card_barcode)
-        else -> stringResource(KMR.strings.recap_share_card_stamps)
+    val cardLabels = listOf(
+        stringResource(KMR.strings.recap_share_card_top5),
+        stringResource(KMR.strings.recap_share_card_tempo),
+        stringResource(KMR.strings.recap_share_card_receipt),
+        stringResource(KMR.strings.recap_share_card_id),
+        stringResource(KMR.strings.recap_share_card_barcode),
+        stringResource(KMR.strings.recap_share_card_stamps),
+    )
+    val currentPageLabel = cardLabels.getOrElse(pagerState.currentPage) { cardLabels.first() }
+
+    val performSave: () -> Unit = {
+        if (!isExporting && isCurrentPageReady) {
+            isExporting = true
+            scope.launch {
+                try {
+                    val bitmap = exportController.captureBitmap(STORY_EXPORT_WIDTH_PX, STORY_EXPORT_HEIGHT_PX)
+                    saveBitmapToPicturesSubfolder(
+                        bitmap = bitmap,
+                        fileName = "mochiku-recap-${System.currentTimeMillis()}",
+                        subfolder = "Recaps",
+                    )
+                    context.toast(KMR.strings.recap_saved_gallery)
+                } catch (e: Exception) {
+                    xLogE("Failed to save recap card", e)
+                    context.toast(KMR.strings.recap_share_failed)
+                } finally {
+                    isExporting = false
+                }
+            }
+        }
+    }
+
+    val savePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) performSave()
+    }
+
+    val onSaveClick: () -> Unit = {
+        val needsLegacyStoragePermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+            context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+            PackageManager.PERMISSION_DENIED
+        if (needsLegacyStoragePermission) {
+            savePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            performSave()
+        }
+    }
+
+    val onShareClick: () -> Unit = {
+        if (!isExporting && isCurrentPageReady) {
+            isExporting = true
+            scope.launch {
+                try {
+                    val bitmap = exportController.captureBitmap(STORY_EXPORT_WIDTH_PX, STORY_EXPORT_HEIGHT_PX)
+                    shareBitmapPng(
+                        context = context,
+                        bitmap = bitmap,
+                        fileName = "recap-${System.currentTimeMillis()}",
+                    )
+                } catch (e: Exception) {
+                    xLogE("Failed to share recap card", e)
+                    context.toast(KMR.strings.recap_share_failed)
+                } finally {
+                    isExporting = false
+                }
+            }
+        }
     }
 
     Dialog(
@@ -176,17 +239,43 @@ fun RecapSharePreviewDialog(
                     }
                 }
 
-                Spacer(Modifier.height(8.dp))
+                // Card switcher chips
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    cardLabels.forEachIndexed { idx, label ->
+                        val selected = pagerState.currentPage == idx
+                        FilterChip(
+                            selected = selected,
+                            onClick = { scope.launch { pagerState.animateScrollToPage(idx) } },
+                            colors = mochikuFilterChipColors(),
+                            border = if (selected) null else mochikuCardBorderStroke(),
+                            shape = CircleShape,
+                            label = {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            },
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(6.dp))
 
                 // 9:16 Story Card Pager
                 HorizontalPager(
                     state = pagerState,
-                    beyondViewportPageCount = 3,
+                    beyondViewportPageCount = 2,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
                 ) { page ->
-                    val layer = layers[page]
                     BoxWithConstraints(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center,
@@ -203,57 +292,26 @@ fun RecapSharePreviewDialog(
                                     RoundedCornerShape(18.dp),
                                 ),
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .drawWithContent {
-                                        layer.record {
-                                            this@drawWithContent.drawContent()
-                                        }
-                                        drawLayer(layer)
-                                    },
-                            ) {
+                            val exportModifier = if (page == pagerState.currentPage) {
+                                Modifier.fillMaxSize().recordHighResExport(exportController)
+                            } else {
+                                Modifier.fillMaxSize()
+                            }
+                            Box(modifier = exportModifier) {
                                 when (page) {
-                                    PAGE_RECEIPT -> ReceiptShareCard(
-                                        data = data,
-                                        hideDetails = hideDetails,
-                                    )
+                                    PAGE_TOP_FIVE -> TopFiveShareCard(data = data, hideDetails = hideDetails)
+                                    PAGE_TEMPO -> TempoShareCard(data = data, hideDetails = hideDetails)
+                                    PAGE_RECEIPT -> ReceiptShareCard(data = data, hideDetails = hideDetails)
                                     PAGE_READER_ID -> ReaderIdShareCard(
                                         data = data,
                                         hideDetails = hideDetails,
                                         onImageReadyChanged = { isReaderIdImageReady = it },
                                     )
-                                    PAGE_BARCODE -> BarcodeShareCard(
-                                        data = data,
-                                        hideDetails = hideDetails,
-                                    )
-                                    else -> StampsShareCard(
-                                        data = data,
-                                        hideDetails = hideDetails,
-                                    )
+                                    PAGE_BARCODE -> BarcodeShareCard(data = data, hideDetails = hideDetails)
+                                    else -> StampsShareCard(data = data, hideDetails = hideDetails)
                                 }
                             }
                         }
-                    }
-                }
-
-                Spacer(Modifier.height(12.dp))
-
-                // Page Indicator Dots
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    repeat(PAGE_COUNT) { idx ->
-                        val active = idx == pagerState.currentPage
-                        Box(
-                            modifier = Modifier
-                                .size(if (active) 9.dp else 6.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (active) colors.primary else colors.outlineVariant,
-                                ),
-                        )
                     }
                 }
 
@@ -297,37 +355,32 @@ fun RecapSharePreviewDialog(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     OutlinedButton(
-                        onClick = onDismissRequest,
+                        onClick = onSaveClick,
+                        enabled = isCurrentPageReady && !isExporting,
                         modifier = Modifier
                             .weight(1f)
                             .height(44.dp),
                         shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp),
                     ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Save,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
                         Text(
-                            text = stringResource(MR.strings.action_close),
+                            text = stringResource(KMR.strings.recap_save_png),
                             maxLines = 1,
                             softWrap = false,
                         )
                     }
 
                     Button(
-                        onClick = {
-                            if (isExporting || !isCurrentPageReady) return@Button
-                            isExporting = true
-                            scope.launch {
-                                try {
-                                    exportAndShareLayer(context, layers[pagerState.currentPage])
-                                } catch (e: Exception) {
-                                    xLogE("Failed to share recap card", e)
-                                    context.toast(KMR.strings.recap_share_failed)
-                                } finally {
-                                    isExporting = false
-                                }
-                            }
-                        },
+                        onClick = onShareClick,
                         enabled = isCurrentPageReady && !isExporting,
                         modifier = Modifier
-                            .weight(1.3f)
+                            .weight(1.25f)
                             .height(44.dp),
                         shape = RoundedCornerShape(12.dp),
                     ) {
@@ -360,25 +413,4 @@ fun RecapSharePreviewDialog(
             }
         }
     }
-}
-
-private suspend fun exportAndShareLayer(context: Context, layer: GraphicsLayer) {
-    val bitmap = layer.toImageBitmap().asAndroidBitmap()
-    val uri = withContext(Dispatchers.IO) {
-        val shareDir = File(context.cacheDir, "share").apply { mkdirs() }
-        val cutoff = System.currentTimeMillis() - TimeUnit.HOURS.toMillis(24)
-        shareDir.listFiles()?.forEach { file ->
-            if (file.isFile && file.lastModified() < cutoff) {
-                file.delete()
-            }
-        }
-        val outFile = File(shareDir, "recap-${System.currentTimeMillis()}.png")
-        FileOutputStream(outFile).use { stream ->
-            check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
-                "Bitmap.compress returned false"
-            }
-        }
-        outFile.getUriCompat(context)
-    }
-    context.startActivity(uri.toShareIntent(context, type = "image/png"))
 }

@@ -25,9 +25,9 @@ enum class GridAspectRatio(
     val label: String,
     val chipLabel: String,
 ) {
-    SQUARE_1_1(1f, 1080, 1080, "1:1", "1:1 Square"),
-    FEED_4_5(4f / 5f, 1080, 1350, "4:5", "4:5 Feed"),
-    STORY_9_16(9f / 16f, 1080, 1920, "9:16", "9:16 Story"),
+    SQUARE_1_1(1f, 1440, 1440, "1:1", "1:1 Square"),
+    FEED_4_5(4f / 5f, 1440, 1800, "4:5", "4:5 Feed"),
+    STORY_9_16(9f / 16f, 1440, 2560, "9:16", "9:16 Story"),
 }
 
 data class MangaGridSlot(

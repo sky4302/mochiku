@@ -124,4 +124,14 @@ class MangaGridModelsTest {
         buildGridFilename("漫画ベスト９", 12345L) shouldBe "mochiku-3x3-12345"
         buildGridFilename("   ", 99L) shouldBe "mochiku-3x3-99"
     }
+
+    @Test
+    fun `GridAspectRatio uses high-resolution 1440px export targets`() {
+        GridAspectRatio.SQUARE_1_1.widthPx shouldBe 1440
+        GridAspectRatio.SQUARE_1_1.heightPx shouldBe 1440
+        GridAspectRatio.FEED_4_5.widthPx shouldBe 1440
+        GridAspectRatio.FEED_4_5.heightPx shouldBe 1800
+        GridAspectRatio.STORY_9_16.widthPx shouldBe 1440
+        GridAspectRatio.STORY_9_16.heightPx shouldBe 2560
+    }
 }

@@ -67,21 +67,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -98,7 +95,6 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.core.graphics.scale
 import androidx.palette.graphics.Palette
 import coil3.asDrawable
 import coil3.compose.AsyncImage
@@ -106,14 +102,13 @@ import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import eu.kanade.presentation.components.mochikuCardBorderStroke
 import eu.kanade.presentation.components.mochikuFilterChipColors
+import eu.kanade.presentation.components.recordHighResExport
+import eu.kanade.presentation.components.rememberHighResExportController
+import eu.kanade.presentation.components.saveBitmapToPicturesSubfolder
+import eu.kanade.presentation.components.shareBitmapPng
 import eu.kanade.presentation.more.profile.mochikuDotColor
 import eu.kanade.presentation.more.profile.mochikuDotMatrix
-import eu.kanade.tachiyomi.data.saver.Image
-import eu.kanade.tachiyomi.data.saver.ImageSaver
-import eu.kanade.tachiyomi.data.saver.Location
-import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.util.system.getBitmapOrNull
-import eu.kanade.tachiyomi.util.system.toShareIntent
 import eu.kanade.tachiyomi.util.system.toast
 import exh.log.xLogE
 import kotlinx.coroutines.Dispatchers
@@ -124,14 +119,7 @@ import tachiyomi.decoder.ImageDecoder
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
-import uy.kohesive.injekt.Injekt
-import uy.kohesive.injekt.api.get
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.io.FileOutputStream
 import java.util.Locale
-import java.util.concurrent.TimeUnit
 
 private val DEFAULT_PRINT_TINT = Color(0xFF282038) to Color(0xFF152033)
 
@@ -326,14 +314,56 @@ fun PanelPrintDialog(
         }
     }
 
-    val printLayer = rememberGraphicsLayer()
+    val exportController = rememberHighResExportController()
+
+    val captureHighResPrint: suspend () -> Bitmap = {
+        val activeWin = decodedWindow?.windowSpec ?: windowSpec
+        val previewSample = calculateArtworkSampleSize(
+            imageWidth = activeWin.imageWidth,
+            maxWidthPx = PanelCropState.MAX_ARTWORK_WIDTH_PX,
+        )
+        val previousWindow = decodedWindow
+        var upgradedWindow: DecodedArtworkWindow? = null
+        if (!useCoilFallback && previewSample > 1) {
+            upgradedWindow = withContext(Dispatchers.IO) {
+                loadDecodedArtworkWindow(
+                    context = context,
+                    imageUri = imageUri,
+                    windowSpec = activeWin,
+                    sampleMultiplier = 1,
+                    maxWidthPx = PanelCropState.EXPORT_MAX_ARTWORK_WIDTH_PX,
+                )
+            }
+            if (upgradedWindow != null) {
+                decodedWindow = upgradedWindow
+                withFrameNanos { }
+            }
+        }
+        try {
+            exportController.captureBitmap(ratio.widthPx, ratio.heightPx)
+        } finally {
+            if (upgradedWindow != null && previousWindow != null) {
+                decodedWindow = previousWindow
+            }
+        }
+    }
 
     val performSave: () -> Unit = {
         if (!isExporting) {
             isExporting = true
             scope.launch {
                 try {
-                    savePrintToGallery(context, printLayer, ratio, metadata, hideChapter)
+                    val bitmap = captureHighResPrint()
+                    saveBitmapToPicturesSubfolder(
+                        bitmap = bitmap,
+                        fileName = buildPanelPrintFilename(
+                            mangaTitle = metadata.mangaTitle,
+                            pageLabel = metadata.pageLabel,
+                            hideChapter = hideChapter,
+                            timestampMs = System.currentTimeMillis(),
+                        ),
+                        subfolder = "Prints",
+                    )
                     context.toast(KMR.strings.print_saved_gallery)
                 } catch (e: Exception) {
                     xLogE("Failed to save panel print", e)
@@ -367,7 +397,17 @@ fun PanelPrintDialog(
             isExporting = true
             scope.launch {
                 try {
-                    sharePrintImage(context, printLayer, ratio, metadata, hideChapter)
+                    val bitmap = captureHighResPrint()
+                    shareBitmapPng(
+                        context = context,
+                        bitmap = bitmap,
+                        fileName = buildPanelPrintFilename(
+                            mangaTitle = metadata.mangaTitle,
+                            pageLabel = metadata.pageLabel,
+                            hideChapter = hideChapter,
+                            timestampMs = System.currentTimeMillis(),
+                        ),
+                    )
                 } catch (e: Exception) {
                     xLogE("Failed to share panel print", e)
                     context.toast(KMR.strings.print_export_failed)
@@ -474,12 +514,7 @@ fun PanelPrintDialog(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .drawWithContent {
-                                    printLayer.record {
-                                        this@drawWithContent.drawContent()
-                                    }
-                                    drawLayer(printLayer)
-                                },
+                                .recordHighResExport(exportController),
                         ) {
                             PanelPrintExportCanvas(
                                 imageUri = imageUri,
@@ -1005,6 +1040,7 @@ private fun PanelArtworkViewport(
                             bitmap = tile.imageBitmap,
                             contentDescription = null,
                             contentScale = ContentScale.FillBounds,
+                            filterQuality = FilterQuality.High,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(weight),
@@ -1017,6 +1053,7 @@ private fun PanelArtworkViewport(
                     model = fallbackRequest,
                     contentDescription = null,
                     contentScale = ContentScale.FillBounds,
+                    filterQuality = FilterQuality.High,
                     onSuccess = { result ->
                         result.result.image
                             .asDrawable(context.resources)
@@ -1341,12 +1378,14 @@ private fun loadDecodedArtworkWindow(
     imageUri: Uri,
     windowSpec: ChapterWindowSpec,
     sampleMultiplier: Int,
+    maxWidthPx: Int = PanelCropState.MAX_ARTWORK_WIDTH_PX,
 ): DecodedArtworkWindow? {
     val ranges = buildSliceTileRanges(windowSpec.windowStartY, windowSpec.windowEndY)
     if (ranges.isEmpty()) return null
 
     val sampleSize = calculateArtworkSampleSize(
         imageWidth = windowSpec.imageWidth,
+        maxWidthPx = maxWidthPx,
         multiplier = sampleMultiplier,
     )
 
@@ -1469,89 +1508,4 @@ private fun darkenPrintTint(color: Color): Color {
         blue = (color.blue * 0.4f).coerceIn(0.05f, 0.4f),
         alpha = 1f,
     )
-}
-
-private suspend fun capturePrintPngBitmap(
-    layer: GraphicsLayer,
-    ratio: PanelPrintRatio,
-): Bitmap {
-    val raw = layer.toImageBitmap().asAndroidBitmap()
-    val software = if (raw.config == Bitmap.Config.HARDWARE) {
-        raw.copy(Bitmap.Config.ARGB_8888, false)
-    } else {
-        raw
-    }
-    return withContext(Dispatchers.Default) {
-        if (software.width == ratio.widthPx && software.height == ratio.heightPx) {
-            software
-        } else {
-            software.scale(ratio.widthPx, ratio.heightPx)
-        }
-    }
-}
-
-private suspend fun savePrintToGallery(
-    context: Context,
-    layer: GraphicsLayer,
-    ratio: PanelPrintRatio,
-    metadata: PanelPrintMetadata,
-    hideChapter: Boolean,
-) {
-    val bitmap = capturePrintPngBitmap(layer, ratio)
-    val pngBytes = withContext(Dispatchers.IO) {
-        ByteArrayOutputStream().use { stream ->
-            check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
-                "Bitmap.compress returned false"
-            }
-            stream.toByteArray()
-        }
-    }
-    val name = buildPanelPrintFilename(
-        mangaTitle = metadata.mangaTitle,
-        pageLabel = metadata.pageLabel,
-        hideChapter = hideChapter,
-        timestampMs = System.currentTimeMillis(),
-    )
-    withContext(Dispatchers.IO) {
-        Injekt.get<ImageSaver>().save(
-            Image.Page(
-                inputStream = { ByteArrayInputStream(pngBytes) },
-                name = name,
-                location = Location.Pictures.create("Prints"),
-            ),
-        )
-    }
-}
-
-private suspend fun sharePrintImage(
-    context: Context,
-    layer: GraphicsLayer,
-    ratio: PanelPrintRatio,
-    metadata: PanelPrintMetadata,
-    hideChapter: Boolean,
-) {
-    val bitmap = capturePrintPngBitmap(layer, ratio)
-    val uri = withContext(Dispatchers.IO) {
-        val shareDir = File(context.cacheDir, "share").apply { mkdirs() }
-        val cutoff = System.currentTimeMillis() - TimeUnit.HOURS.toMillis(24)
-        shareDir.listFiles()?.forEach { file ->
-            if (file.isFile && file.lastModified() < cutoff) {
-                file.delete()
-            }
-        }
-        val name = buildPanelPrintFilename(
-            mangaTitle = metadata.mangaTitle,
-            pageLabel = metadata.pageLabel,
-            hideChapter = hideChapter,
-            timestampMs = System.currentTimeMillis(),
-        )
-        val outFile = File(shareDir, "$name.png")
-        FileOutputStream(outFile).use { stream ->
-            check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
-                "Bitmap.compress returned false"
-            }
-        }
-        outFile.getUriCompat(context)
-    }
-    context.startActivity(uri.toShareIntent(context, type = "image/png"))
 }

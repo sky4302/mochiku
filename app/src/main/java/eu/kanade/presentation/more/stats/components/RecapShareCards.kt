@@ -10,12 +10,18 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Book
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -30,8 +36,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -39,21 +48,35 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import eu.kanade.presentation.components.mochikuCardBorderStroke
 import eu.kanade.presentation.more.profile.ID_CARD_ASPECT
 import eu.kanade.presentation.more.profile.MochikuIdCardBackContent
 import eu.kanade.presentation.more.profile.MochikuIdCardFrontContent
+import eu.kanade.presentation.more.profile.MochikuRecapData
+import eu.kanade.presentation.more.profile.RecapRangeMode
+import eu.kanade.presentation.more.profile.computePeakSharePercent
 import eu.kanade.presentation.more.profile.mochikuDotColor
 import eu.kanade.presentation.more.profile.mochikuDotMatrix
+import eu.kanade.presentation.more.profile.resolveReadingTimePersona
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import tachiyomi.domain.history.model.PassportStamp
 import tachiyomi.domain.history.model.StampState
+import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
+import java.time.LocalDate
+import java.time.format.TextStyle
+import java.util.Locale
 
 data class RecapShareMangaRow(
     val title: String,
     val durationFormatted: String,
     val chaptersRead: Int,
+    val author: String? = null,
+    val cover: MangaCover? = null,
 )
 
 data class RecapShareAuthorRow(
@@ -76,7 +99,77 @@ data class RecapShareData(
     val topAuthorList: List<RecapShareAuthorRow> = emptyList(),
     val unlockedStamps: List<StampState> = emptyList(),
     val isYear: Boolean = false,
+    val favoriteWeekday: String? = null,
+    val peakRangeLabel: String? = null,
+    val peakSharePct: Int = 0,
+    val personaBadge: String? = null,
+    val personaTagline: String? = null,
+    val hourlyBuckets: List<Long> = emptyList(),
+    val hourlyPeakHours: Set<Int> = emptySet(),
+    val rankLabel: String? = null,
 )
+
+internal fun buildRecapShareData(
+    recapData: MochikuRecapData?,
+    rangeMode: RecapRangeMode,
+    username: String,
+    photoPath: String?,
+    cardNumber: String,
+    joinedDate: String,
+    chaptersRead: Int,
+    durationFormatted: String,
+    libraryCount: Int,
+    passportStamps: List<StampState>,
+): RecapShareData {
+    val isYearMode = rangeMode == RecapRangeMode.YEAR
+    val now = LocalDate.now()
+    val monthName = recapData?.monthName ?: now.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
+    val year = recapData?.year ?: now.year
+    val persona = recapData?.let { resolveReadingTimePersona(it.hourlyBuckets, it.hourlyPeakHours) }
+    val peakSharePct = recapData?.let { computePeakSharePercent(it.hourlyBuckets, it.hourlyPeakHours) } ?: 0
+    val rankLabel = when {
+        chaptersRead >= 20 -> "S-RANK"
+        chaptersRead >= 10 -> "A-RANK"
+        else -> "ADVENTURER"
+    }
+    return RecapShareData(
+        monthLabel = if (isYearMode) "$year Annual" else "$monthName $year",
+        yearMonthCode = if (isYearMode) year.toString() else String.format(Locale.US, "%d-%02d", year, now.monthValue),
+        username = username,
+        photoPath = photoPath,
+        cardNumber = cardNumber,
+        joinedDate = joinedDate,
+        chaptersRead = chaptersRead,
+        durationFormatted = durationFormatted,
+        libraryCount = libraryCount,
+        topMangaList = recapData?.topMangaList?.map {
+            RecapShareMangaRow(
+                title = it.title,
+                durationFormatted = it.durationFormatted,
+                chaptersRead = it.chaptersRead,
+                author = it.author,
+                cover = it.cover,
+            )
+        }.orEmpty(),
+        topAuthorList = recapData?.topAuthorList?.map {
+            RecapShareAuthorRow(
+                author = it.author,
+                durationFormatted = it.durationFormatted,
+                chaptersRead = it.chaptersRead,
+            )
+        }.orEmpty(),
+        unlockedStamps = passportStamps.filter { it.isUnlocked },
+        isYear = isYearMode,
+        favoriteWeekday = recapData?.favoriteWeekday,
+        peakRangeLabel = recapData?.hourlyPeakRangeLabel,
+        peakSharePct = peakSharePct,
+        personaBadge = persona?.badgeLabel,
+        personaTagline = persona?.tagline,
+        hourlyBuckets = recapData?.hourlyBuckets.orEmpty(),
+        hourlyPeakHours = recapData?.hourlyPeakHours.orEmpty(),
+        rankLabel = rankLabel,
+    )
+}
 
 private fun RecapShareData.sanitized(hideDetails: Boolean): RecapShareData {
     if (!hideDetails) return this
@@ -85,12 +178,308 @@ private fun RecapShareData.sanitized(hideDetails: Boolean): RecapShareData {
         photoPath = null,
         cardNumber = "••••••••••",
         topMangaList = topMangaList.mapIndexed { index, row ->
-            row.copy(title = "Series ${index + 1}")
+            row.copy(
+                title = "Series ${index + 1}",
+                author = row.author?.let { "Author ${index + 1}" },
+                cover = null,
+            )
         },
         topAuthorList = topAuthorList.mapIndexed { index, row ->
             row.copy(author = "Author ${index + 1}")
         },
     )
+}
+
+@Composable
+fun TopFiveShareCard(
+    data: RecapShareData,
+    hideDetails: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val effective = data.sanitized(hideDetails)
+    val context = LocalContext.current
+    val colorScheme = MaterialTheme.colorScheme
+    val topFive = remember(effective.topMangaList) { effective.topMangaList.take(5) }
+    val heroChapters = topFive.firstOrNull()?.chaptersRead?.coerceAtLeast(1) ?: 1
+
+    StoryCardShell(
+        monthLabel = effective.monthLabel,
+        modifier = modifier,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = colorScheme.surfaceContainer,
+                border = mochikuCardBorderStroke(),
+            ) {
+                Text(
+                    text = "✦ ${effective.chaptersRead} CH · ${effective.rankLabel ?: "ARCHIVE"} ✦",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                )
+            }
+            Text(
+                text = "${effective.username}'s Top 5",
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Black,
+                color = colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+
+            if (topFive.isEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = colorScheme.surfaceContainer,
+                    border = mochikuCardBorderStroke(),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "Read chapters to build your Top 5 card.",
+                        fontSize = 12.sp,
+                        color = colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(20.dp),
+                    )
+                }
+            } else {
+                topFive.forEachIndexed { idx, row ->
+                    val isFirst = idx == 0
+                    val ratio = (row.chaptersRead.toFloat() / heroChapters.toFloat()).coerceIn(0.08f, 1f)
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isFirst) colorScheme.surfaceContainerHigh else colorScheme.surfaceContainer,
+                        border = if (isFirst) {
+                            BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.6f))
+                        } else {
+                            mochikuCardBorderStroke()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 9.dp, vertical = if (isFirst) 8.dp else 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "#${idx + 1}",
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Black,
+                                fontSize = if (isFirst) 13.sp else 11.sp,
+                                color = if (isFirst) colorScheme.primary else colorScheme.onSurfaceVariant,
+                                modifier = Modifier.width(20.dp),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .width(if (isFirst) 30.dp else 24.dp)
+                                    .height(if (isFirst) 42.dp else 33.dp)
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(colorScheme.surfaceContainerHighest),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (row.cover != null) {
+                                    val req = remember(row.cover) {
+                                        ImageRequest.Builder(context)
+                                            .data(row.cover)
+                                            .size(240, 340)
+                                            .allowHardware(false)
+                                            .build()
+                                    }
+                                    AsyncImage(
+                                        model = req,
+                                        contentDescription = row.title,
+                                        contentScale = ContentScale.Crop,
+                                        filterQuality = FilterQuality.High,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Book,
+                                        contentDescription = null,
+                                        tint = colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(13.dp),
+                                    )
+                                }
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = row.title,
+                                        fontSize = if (isFirst) 11.5.sp else 10.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (isFirst) colorScheme.primary else colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(end = 6.dp),
+                                    )
+                                    Text(
+                                        text = "${row.chaptersRead} ch",
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 9.5.sp,
+                                        color = colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(3.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(colorScheme.surfaceContainerHighest),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(ratio)
+                                            .fillMaxHeight()
+                                            .clip(RoundedCornerShape(50))
+                                            .background(
+                                                if (isFirst) colorScheme.primary else colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                                            ),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun TempoShareCard(
+    data: RecapShareData,
+    hideDetails: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val effective = data.sanitized(hideDetails)
+    val colorScheme = MaterialTheme.colorScheme
+    val buckets = remember(effective.hourlyBuckets) {
+        if (effective.hourlyBuckets.size == 24) effective.hourlyBuckets else List(24) { 0L }
+    }
+    val maxWeight = buckets.maxOrNull()?.coerceAtLeast(1L) ?: 1L
+
+    StoryCardShell(
+        monthLabel = effective.monthLabel,
+        modifier = modifier,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            effective.favoriteWeekday?.let { day ->
+                Text(
+                    text = "PEAK DAY · ${day.uppercase(Locale.ENGLISH)}",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.2.sp,
+                    color = colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Text(
+                text = effective.peakRangeLabel ?: "NO PEAK HOUR YET",
+                fontFamily = FontFamily.Monospace,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Black,
+                color = if (effective.peakRangeLabel != null) colorScheme.primary else colorScheme.onBackground,
+                maxLines = 1,
+                softWrap = false,
+            )
+
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = colorScheme.surfaceContainer,
+                border = mochikuCardBorderStroke(),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(74.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        for (hr in 0 until 24) {
+                            val value = buckets[hr]
+                            val isPeak = hr in effective.hourlyPeakHours
+                            val barH = if (value <= 0L) 3.dp else (6f + 64f * (value.toFloat() / maxWeight.toFloat())).dp
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(barH)
+                                    .clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp))
+                                    .background(if (isPeak) colorScheme.primary else colorScheme.surfaceContainerHighest),
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        listOf("00", "06", "12", "18", "23").forEach { lbl ->
+                            Text(lbl, fontFamily = FontFamily.Monospace, fontSize = 8.sp, color = colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+
+            effective.personaBadge?.let { badge ->
+                Surface(
+                    shape = CircleShape,
+                    color = colorScheme.surfaceContainer,
+                    border = mochikuCardBorderStroke(),
+                ) {
+                    Text(
+                        text = "✦ $badge ✦",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
+                    )
+                }
+            }
+
+            if (effective.peakSharePct > 0) {
+                Text(
+                    text = "${effective.peakSharePct}% of reading happened here",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colorScheme.onBackground,
+                )
+            }
+
+            StorySummaryStrip(
+                chaptersRead = effective.chaptersRead,
+                durationFormatted = effective.durationFormatted,
+                libraryCount = effective.libraryCount,
+            )
+        }
+    }
 }
 
 @Composable

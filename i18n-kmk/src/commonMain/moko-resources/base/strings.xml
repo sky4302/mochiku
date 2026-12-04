@@ -243,10 +243,14 @@
     <string name="recap_share_title">Share Recap</string>
     <string name="recap_share_hide_details">Hide my name and titles</string>
     <string name="recap_share_card_receipt">Receipt</string>
+    <string name="recap_share_card_top5">Top 5</string>
+    <string name="recap_share_card_tempo">Tempo</string>
     <string name="recap_share_card_id">Reader ID</string>
     <string name="recap_share_card_barcode">Barcode</string>
     <string name="recap_share_loading_images">Loading images…</string>
     <string name="recap_share_failed">Failed to export recap image</string>
+    <string name="recap_save_png">Save PNG</string>
+    <string name="recap_saved_gallery">Saved recap card to Pictures/Mochiku/Recaps</string>
     <string name="action_share_recap">Share</string>
     <!-- Mochiku Continue Reading Bar -->
     <string name="pref_show_continue_reading_bar">Show continue-reading bar</string>

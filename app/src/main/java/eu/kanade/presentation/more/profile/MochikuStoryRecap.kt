@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -74,7 +75,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
+import eu.kanade.presentation.more.stats.components.PAGE_READER_ID
+import eu.kanade.presentation.more.stats.components.PAGE_RECEIPT
+import eu.kanade.presentation.more.stats.components.PAGE_TEMPO
+import eu.kanade.presentation.more.stats.components.PAGE_TOP_FIVE
 import eu.kanade.presentation.more.stats.components.PassportStampBadge
+import eu.kanade.presentation.more.stats.components.RecapSharePreviewDialog
+import eu.kanade.presentation.more.stats.components.buildRecapShareData
 import eu.kanade.tachiyomi.R
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -107,6 +114,7 @@ fun MochikuStoryRecapDialog(
 
     var isCardVerified by remember(startWithCardVerify) { mutableStateOf(!startWithCardVerify) }
     var currentSlide by remember { mutableIntStateOf(0) }
+    var sharePreviewInitialPage by remember { mutableStateOf<Int?>(null) }
     val haptic = LocalHapticFeedback.current
 
     fun advanceSlide() {
@@ -439,21 +447,77 @@ fun MochikuStoryRecapDialog(
                                         )
                                     }
 
-                                    IconButton(
-                                        onClick = onDismissRequest,
-                                        modifier = Modifier.size(36.dp),
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Close,
-                                            contentDescription = "Close",
-                                            tint = onBackgroundColor,
-                                        )
+                                        IconButton(
+                                            onClick = {
+                                                sharePreviewInitialPage = when (currentSlide) {
+                                                    2, 3 -> PAGE_TEMPO
+                                                    4, 5, 6 -> PAGE_TOP_FIVE
+                                                    7 -> PAGE_RECEIPT
+                                                    else -> PAGE_READER_ID
+                                                }
+                                            },
+                                            modifier = Modifier.size(36.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Share,
+                                                contentDescription = "Share Recap",
+                                                tint = onBackgroundColor,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = onDismissRequest,
+                                            modifier = Modifier.size(36.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Close,
+                                                contentDescription = "Close",
+                                                tint = onBackgroundColor,
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
+            }
+
+            if (sharePreviewInitialPage != null && data != null) {
+                val shareData = remember(
+                    data,
+                    rangeMode,
+                    username,
+                    photoPath,
+                    cardNumber,
+                    joinedDate,
+                    totalChaptersRead,
+                    readDuration,
+                    libraryCount,
+                    recentStamps,
+                ) {
+                    buildRecapShareData(
+                        recapData = data,
+                        rangeMode = rangeMode,
+                        username = username,
+                        photoPath = photoPath,
+                        cardNumber = cardNumber,
+                        joinedDate = joinedDate,
+                        chaptersRead = data.monthChaptersRead,
+                        durationFormatted = data.monthDurationFormatted,
+                        libraryCount = data.libraryCount,
+                        passportStamps = recentStamps,
+                    )
+                }
+                RecapSharePreviewDialog(
+                    data = shareData,
+                    initialPage = sharePreviewInitialPage!!,
+                    onDismissRequest = { sharePreviewInitialPage = null },
+                )
             }
         }
     }

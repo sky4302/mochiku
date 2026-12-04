@@ -60,9 +60,6 @@ import tachiyomi.domain.history.model.StampState
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
-import java.time.LocalDate
-import java.time.format.TextStyle
-import java.util.Locale
 
 /**
  * Mochiku Manga Recap & Otaku Passport Gimmick Component (adapted from Mochy-Music).
@@ -124,12 +121,9 @@ fun MochikuRecapSection(
         effectiveLibrary,
         passportStamps,
     ) {
-        val now = LocalDate.now()
-        val monthName = recapData?.monthName ?: now.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
-        val year = recapData?.year ?: now.year
-        RecapShareData(
-            monthLabel = if (isYearMode) "$year Annual" else "$monthName $year",
-            yearMonthCode = if (isYearMode) year.toString() else String.format(Locale.US, "%d-%02d", year, now.monthValue),
+        buildRecapShareData(
+            recapData = recapData,
+            rangeMode = rangeMode,
             username = username,
             photoPath = photoPath,
             cardNumber = cardNumber,
@@ -137,22 +131,7 @@ fun MochikuRecapSection(
             chaptersRead = effectiveChapters,
             durationFormatted = effectiveDuration,
             libraryCount = effectiveLibrary,
-            topMangaList = recapData?.topMangaList?.map {
-                RecapShareMangaRow(
-                    title = it.title,
-                    durationFormatted = it.durationFormatted,
-                    chaptersRead = it.chaptersRead,
-                )
-            }.orEmpty(),
-            topAuthorList = recapData?.topAuthorList?.map {
-                RecapShareAuthorRow(
-                    author = it.author,
-                    durationFormatted = it.durationFormatted,
-                    chaptersRead = it.chaptersRead,
-                )
-            }.orEmpty(),
-            unlockedStamps = passportStamps.filter { it.isUnlocked },
-            isYear = isYearMode,
+            passportStamps = passportStamps,
         )
     }
     // KMK <--
@@ -275,7 +254,7 @@ fun MochikuRecapSection(
                         )
                     }
                     // KMK -->
-                    IconButton(onClick = { shareInitialPage = 1 }) {
+                    IconButton(onClick = { shareInitialPage = PAGE_READER_ID }) {
                         Icon(
                             imageVector = Icons.Outlined.Share,
                             contentDescription = stringResource(KMR.strings.action_share_recap),
@@ -484,7 +463,7 @@ fun MochikuRecapSection(
                     Button(
                         onClick = {
                             showReceiptDialog = false
-                            shareInitialPage = 0
+                            shareInitialPage = PAGE_RECEIPT
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = Color.Black, contentColor = Color.White),
                         shape = RoundedCornerShape(8.dp),

@@ -1,7 +1,6 @@
 package eu.kanade.presentation.more.stats.components
 
 import android.Manifest
-import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Build
@@ -66,14 +65,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -84,7 +79,6 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.core.graphics.scale
 import androidx.palette.graphics.Palette
 import coil3.asDrawable
 import coil3.compose.AsyncImage
@@ -92,15 +86,14 @@ import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import eu.kanade.presentation.components.mochikuCardBorderStroke
 import eu.kanade.presentation.components.mochikuFilterChipColors
+import eu.kanade.presentation.components.recordHighResExport
+import eu.kanade.presentation.components.rememberHighResExportController
+import eu.kanade.presentation.components.saveBitmapToPicturesSubfolder
+import eu.kanade.presentation.components.shareBitmapPng
 import eu.kanade.presentation.more.profile.MochikuMangaStat
 import eu.kanade.presentation.more.profile.mochikuDotColor
 import eu.kanade.presentation.more.profile.mochikuDotMatrix
-import eu.kanade.tachiyomi.data.saver.Image
-import eu.kanade.tachiyomi.data.saver.ImageSaver
-import eu.kanade.tachiyomi.data.saver.Location
-import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.util.system.getBitmapOrNull
-import eu.kanade.tachiyomi.util.system.toShareIntent
 import eu.kanade.tachiyomi.util.system.toast
 import exh.log.xLogE
 import kotlinx.coroutines.Dispatchers
@@ -113,11 +106,6 @@ import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.io.FileOutputStream
-import java.util.concurrent.TimeUnit
 
 private val TITLE_PRESETS = listOf(
     "MY TOP 9 MANGA",
@@ -157,7 +145,7 @@ fun MangaGridDialog(
     var paletteColors by remember { mutableStateOf(DEFAULT_PALETTE_TOP to DEFAULT_PALETTE_BOTTOM) }
     var isExporting by remember { mutableStateOf(false) }
 
-    val gridLayer = rememberGraphicsLayer()
+    val exportController = rememberHighResExportController()
 
     LaunchedEffect(editingSlotIndex) {
         if (editingSlotIndex != null && libraryPool == null) {
@@ -180,7 +168,12 @@ fun MangaGridDialog(
             isExporting = true
             scope.launch {
                 try {
-                    saveGridToGallery(context, gridLayer, ratio, customTitle)
+                    val bitmap = exportController.captureBitmap(ratio.widthPx, ratio.heightPx)
+                    saveBitmapToPicturesSubfolder(
+                        bitmap = bitmap,
+                        fileName = buildGridFilename(customTitle, System.currentTimeMillis()),
+                        subfolder = "Grids",
+                    )
                     context.toast(KMR.strings.grid_saved_gallery)
                 } catch (e: Exception) {
                     xLogE("Failed to save 3x3 manga grid", e)
@@ -214,7 +207,12 @@ fun MangaGridDialog(
             isExporting = true
             scope.launch {
                 try {
-                    shareGridImage(context, gridLayer, ratio, customTitle)
+                    val bitmap = exportController.captureBitmap(ratio.widthPx, ratio.heightPx)
+                    shareBitmapPng(
+                        context = context,
+                        bitmap = bitmap,
+                        fileName = buildGridFilename(customTitle, System.currentTimeMillis()),
+                    )
                 } catch (e: Exception) {
                     xLogE("Failed to share 3x3 manga grid", e)
                     context.toast(KMR.strings.grid_export_failed)
@@ -353,12 +351,7 @@ fun MangaGridDialog(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .drawWithContent {
-                                    gridLayer.record {
-                                        this@drawWithContent.drawContent()
-                                    }
-                                    drawLayer(gridLayer)
-                                },
+                                .recordHighResExport(exportController),
                         ) {
                             MangaGridExportCanvas(
                                 slots = slots,
@@ -900,6 +893,7 @@ private fun GridTileCell(
             val request = remember(slot.cover, context) {
                 ImageRequest.Builder(context)
                     .data(slot.cover)
+                    .size(720, 1080)
                     .allowHardware(false)
                     .build()
             }
@@ -907,6 +901,7 @@ private fun GridTileCell(
                 model = request,
                 contentDescription = slot.title,
                 contentScale = ContentScale.Crop,
+                filterQuality = FilterQuality.High,
                 onSuccess = { result ->
                     if (onBitmapReady != null) {
                         result.result.image
@@ -1252,76 +1247,4 @@ private fun darkenTint(color: Color): Color {
         blue = (color.blue * 0.42f).coerceIn(0.05f, 0.42f),
         alpha = 1f,
     )
-}
-
-private suspend fun captureGridPngBitmap(
-    layer: GraphicsLayer,
-    ratio: GridAspectRatio,
-): Bitmap {
-    val raw = layer.toImageBitmap().asAndroidBitmap()
-    val software = if (raw.config == Bitmap.Config.HARDWARE) {
-        raw.copy(Bitmap.Config.ARGB_8888, false)
-    } else {
-        raw
-    }
-    return withContext(Dispatchers.Default) {
-        if (software.width == ratio.widthPx && software.height == ratio.heightPx) {
-            software
-        } else {
-            software.scale(ratio.widthPx, ratio.heightPx)
-        }
-    }
-}
-
-private suspend fun saveGridToGallery(
-    context: Context,
-    layer: GraphicsLayer,
-    ratio: GridAspectRatio,
-    title: String,
-) {
-    val bitmap = captureGridPngBitmap(layer, ratio)
-    val pngBytes = withContext(Dispatchers.IO) {
-        ByteArrayOutputStream().use { stream ->
-            check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
-                "Bitmap.compress returned false"
-            }
-            stream.toByteArray()
-        }
-    }
-    val fileName = buildGridFilename(title, System.currentTimeMillis())
-    withContext(Dispatchers.IO) {
-        Injekt.get<ImageSaver>().save(
-            Image.Page(
-                inputStream = { ByteArrayInputStream(pngBytes) },
-                name = fileName,
-                location = Location.Pictures.create("Grids"),
-            ),
-        )
-    }
-}
-
-private suspend fun shareGridImage(
-    context: Context,
-    layer: GraphicsLayer,
-    ratio: GridAspectRatio,
-    title: String,
-) {
-    val bitmap = captureGridPngBitmap(layer, ratio)
-    val uri = withContext(Dispatchers.IO) {
-        val shareDir = File(context.cacheDir, "share").apply { mkdirs() }
-        val cutoff = System.currentTimeMillis() - TimeUnit.HOURS.toMillis(24)
-        shareDir.listFiles()?.forEach { file ->
-            if (file.isFile && file.lastModified() < cutoff) {
-                file.delete()
-            }
-        }
-        val outFile = File(shareDir, "${buildGridFilename(title, System.currentTimeMillis())}.png")
-        FileOutputStream(outFile).use { stream ->
-            check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
-                "Bitmap.compress returned false"
-            }
-        }
-        outFile.getUriCompat(context)
-    }
-    context.startActivity(uri.toShareIntent(context, type = "image/png"))
 }

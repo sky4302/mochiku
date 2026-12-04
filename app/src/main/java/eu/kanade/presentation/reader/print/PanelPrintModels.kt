@@ -20,9 +20,9 @@ enum class PanelPrintRatio(
     val heightPx: Int,
     val chipLabel: String,
 ) {
-    FEED_4_5(4f / 5f, 1080, 1350, "4:5 Feed"),
-    SQUARE_1_1(1f, 1080, 1080, "1:1 Square"),
-    STORY_9_16(9f / 16f, 1080, 1920, "9:16 Story"),
+    FEED_4_5(4f / 5f, 1440, 1800, "4:5 Feed"),
+    SQUARE_1_1(1f, 1440, 1440, "1:1 Square"),
+    STORY_9_16(9f / 16f, 1440, 2560, "9:16 Story"),
 }
 
 data class PanelPrintMetadata(
@@ -189,7 +189,8 @@ data class PanelCropState(
         const val MIN_WINDOW_HEIGHT_PX = 2800
         const val MAX_WINDOW_HEIGHT_PX = 4096
         const val MAX_FULL_STRIP_HEIGHT_PX = 6144
-        const val MAX_ARTWORK_WIDTH_PX = 1440
+        const val MAX_ARTWORK_WIDTH_PX = 2048
+        const val EXPORT_MAX_ARTWORK_WIDTH_PX = 4096
 
         fun clamped(
             zoom: Float,

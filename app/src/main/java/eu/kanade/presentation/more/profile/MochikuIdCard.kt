@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -194,13 +195,19 @@ internal fun MochikuIdCardFrontContent(
                             val imageModel = remember(photoPath, disableHardwareBitmap) {
                                 ImageRequest.Builder(context)
                                     .data(photoPath)
-                                    .apply { if (disableHardwareBitmap) allowHardware(false) }
+                                    .apply {
+                                        if (disableHardwareBitmap) {
+                                            size(720)
+                                            allowHardware(false)
+                                        }
+                                    }
                                     .build()
                             }
                             AsyncImage(
                                 model = imageModel,
                                 contentDescription = "Profile Picture",
                                 contentScale = ContentScale.Crop,
+                                filterQuality = FilterQuality.High,
                                 onSuccess = { onAvatarSettled?.invoke() },
                                 onError = { onAvatarSettled?.invoke() },
                                 modifier = Modifier.fillMaxSize(),

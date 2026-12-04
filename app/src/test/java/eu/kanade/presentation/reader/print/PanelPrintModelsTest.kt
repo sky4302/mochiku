@@ -143,4 +143,14 @@ class PanelPrintModelsTest {
             timestampMs = 55L,
         ) shouldBe "mochiku-print-55"
     }
+
+    @Test
+    fun `PanelPrintRatio targets high-resolution 1440px export dimensions`() {
+        PanelPrintRatio.FEED_4_5.widthPx shouldBe 1440
+        PanelPrintRatio.FEED_4_5.heightPx shouldBe 1800
+        PanelPrintRatio.SQUARE_1_1.widthPx shouldBe 1440
+        PanelPrintRatio.SQUARE_1_1.heightPx shouldBe 1440
+        PanelPrintRatio.STORY_9_16.widthPx shouldBe 1440
+        PanelPrintRatio.STORY_9_16.heightPx shouldBe 2560
+    }
 }
