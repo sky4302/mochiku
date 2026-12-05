@@ -93,16 +93,17 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          tag_name: v1.14.30
-          name: Mochiku v1.14.30
+          tag_name: v1.14.31
+          name: Mochiku v1.14.31
           body: |
-            ### Mochiku (餅ク) v1.14.30 - Library Spotlight, Story Rewind Upgrade & Mochiku Grouped Cards
+            ### Mochiku (餅ク) v1.14.31 - Panel Print Studio, 3×3 Grid Maker, Story Tempo & Crisp High-Res Exports
             Mochiku is an honest open-source community fork of [Komikku](https://github.com/komikku-app/komikku) (built upon Tachiyomi and Mihon).
             
-            **What's New in v1.14.30:**
-            - **Optional Taste-Matched Library Spotlight (`OFF` by default)**: Enable **Library Picks** (offline) or **Extension Spotlight** (compatible with unmodified public extensions) in **More → Settings → Library** or **Filter → Display**, switch extensions right from the customizable quick-switch bar, rank genres using hybrid recency (`lastRead`) + read progress, and jump straight to any extension with the `[Source] →` shelf button.
-            - **Story Rewind Upgrade**: Added real 24-hour reading tempo & Month/Year recap data switching, per-section animated typographic watermarks, full-screen Cascade Roulette with suspense deceleration/haptics, and a 5×5 bleeding Cover Grid parallax intro.
-            - **Mochy Light Theme & Unified Card Design**: Added the **Mochy** light theme (`#F7F7F8`), luminance-adaptive capsule/continue bars, slide-gesture spring animations in `MochikuCapsuleTabRow`, and grouped pill cards across More, Settings, Library, Manga details, Browse, History, and Updates.
+            **What's New in v1.14.31:**
+            - **Panel Print Studio**: Frame reader panels in `4:5`, `1:1`, or `9:16` with up to `8×` focal zoom, `3200px` windowed decoding for tall webtoon strips, caption and spoiler hide toggle, and `1440px` PNG export/share (`Pictures/Mochiku/Prints`).
+            - **Manga 3×3 Grid Maker**: Build customizable Top-9 / 3×3 grids from reading stats or library search with palette harmonization, swap mode, and `1440px` PNG export (`Pictures/Mochiku/Grids`).
+            - **Story Rewind & Recap Share Upgrade**: Replaced Roulette with 24-hour **Reading Tempo** and ranked **Top 5** slides, added 1-tap Share inside Story Rewind linking to 6 share cards (`1080×1920`), and added **Save PNG** (`Pictures/Mochiku/Recaps`) with full edge-to-edge high-resolution canvas capture.
+            - **Spotlight v3 & UI Polish**: Added Feed/Mood controls and long-press preview to Library Spotlight, fixed **Downloaded only** and **Incognito mode** pill label truncation on the More screen, and switched notification badge accent color to **Slate Ink (`#465872`)** to stand apart from Komikku and Mihon.
             
             ---
             ### Download Links (Choose for your phone):
