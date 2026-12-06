@@ -93,6 +93,7 @@ internal fun RecapThermalReceiptSlide(
             Text(
                 text = "Let's see your bill",
                 fontSize = 26.sp,
+                lineHeight = 32.sp,
                 fontWeight = FontWeight.Black,
                 color = colorScheme.onBackground,
             )

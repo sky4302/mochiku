@@ -67,6 +67,7 @@ internal fun RecapTopFiveSlide(data: MochikuRecapData) {
                 Text(
                     text = "Your Leaderboard",
                     fontSize = 26.sp,
+                    lineHeight = 32.sp,
                     fontWeight = FontWeight.Black,
                     color = colorScheme.onBackground,
                 )

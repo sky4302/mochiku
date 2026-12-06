@@ -328,6 +328,7 @@ internal fun RecapCoverGridSlide(data: MochikuRecapData) {
                     Text(
                         text = "Which one...",
                         fontSize = 24.sp,
+                        lineHeight = 28.sp,
                         fontWeight = FontWeight.Black,
                         color = colorScheme.onSurface,
                     )
@@ -346,6 +347,7 @@ internal fun RecapCoverGridSlide(data: MochikuRecapData) {
                     Text(
                         text = "Turn the page..",
                         fontSize = 26.sp,
+                        lineHeight = 32.sp,
                         fontWeight = FontWeight.Black,
                         color = colorScheme.onBackground,
                     )

@@ -770,6 +770,14 @@ internal fun PptxBuildIn(
     }
 }
 
+internal fun resolveCounterLineHeight(
+    fontSize: TextUnit,
+    lineHeight: TextUnit = TextUnit.Unspecified,
+): TextUnit {
+    if (lineHeight != TextUnit.Unspecified) return lineHeight
+    return if (fontSize != TextUnit.Unspecified) fontSize * 1.15f else TextUnit.Unspecified
+}
+
 /** Animated integer odometer counter. */
 @Composable
 internal fun RollingCounterText(
@@ -778,6 +786,7 @@ internal fun RollingCounterText(
     prefix: String = "",
     suffix: String = "",
     fontSize: TextUnit = 32.sp,
+    lineHeight: TextUnit = TextUnit.Unspecified,
     fontWeight: FontWeight = FontWeight.Black,
     fontFamily: FontFamily = FontFamily.Monospace,
     color: Color = MaterialTheme.colorScheme.onBackground,
@@ -795,6 +804,7 @@ internal fun RollingCounterText(
     Text(
         text = "$prefix${counter.value.toInt()}$suffix",
         fontSize = fontSize,
+        lineHeight = resolveCounterLineHeight(fontSize, lineHeight),
         fontWeight = fontWeight,
         fontFamily = fontFamily,
         color = color,
@@ -867,6 +877,7 @@ private fun SlideJourney(
             Text(
                 text = formatDurationMs(durationAnim.value.toLong()),
                 fontSize = 44.sp,
+                lineHeight = 50.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,
                 color = MaterialTheme.colorScheme.primary,
@@ -939,6 +950,7 @@ private fun SlideMonthProgress(
             Text(
                 text = "$periodTitle is",
                 fontSize = 28.sp,
+                lineHeight = 34.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f),
             )
@@ -1023,6 +1035,7 @@ private fun SlideFavoriteWeekday(data: MochikuRecapData) {
                 Text(
                     text = "NO PEAK DAY YET",
                     fontSize = 36.sp,
+                    lineHeight = 42.sp,
                     fontWeight = FontWeight.Black,
                     color = colorScheme.onBackground,
                     textAlign = TextAlign.Center,
@@ -1109,14 +1122,27 @@ private fun SlideMilestoneChapters(data: MochikuRecapData) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         PptxBuildIn(index = 0) {
-            RollingCounterText(
-                targetValue = chapters,
-                suffix = " Chapters!",
-                fontSize = 46.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = FontFamily.Default,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                RollingCounterText(
+                    targetValue = chapters,
+                    fontSize = 48.sp,
+                    lineHeight = 54.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Default,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    text = "Chapters!",
+                    fontSize = 22.sp,
+                    lineHeight = 26.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f),
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
 
         PptxBuildIn(index = 1) {
