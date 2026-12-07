@@ -3,6 +3,7 @@ package eu.kanade.presentation.more.settings.screen
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -646,7 +647,25 @@ object SettingsDataScreen : SearchableSettings {
                 title = stringResource(SYMR.strings.pref_google_drive_sign_in),
                 onClick = {
                     val intent = googleDriveSync.getSignInIntent()
-                    context.startActivity(intent)
+                    if (intent == null) {
+                        context.toast(
+                            context.stringResource(
+                                SYMR.strings.google_drive_login_failed,
+                                "Google Drive OAuth is not configured in this build",
+                            ),
+                            duration = Toast.LENGTH_LONG,
+                        )
+                    } else {
+                        runCatching { context.startActivity(intent) }.onFailure { error ->
+                            context.toast(
+                                context.stringResource(
+                                    SYMR.strings.google_drive_login_failed,
+                                    error.localizedMessage ?: "No browser available",
+                                ),
+                                duration = Toast.LENGTH_LONG,
+                            )
+                        }
+                    }
                 },
             ),
             getGoogleDrivePurge(),

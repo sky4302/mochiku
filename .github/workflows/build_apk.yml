@@ -40,6 +40,14 @@ jobs:
       - name: Run Domain Unit Tests
         run: ./gradlew :domain:testReleaseUnitTest --stacktrace
 
+      - name: Write client_secrets.json
+        if: ${{ secrets.GOOGLE_CLIENT_SECRETS_JSON != '' }}
+        env:
+          GOOGLE_CLIENT_SECRETS_JSON: ${{ secrets.GOOGLE_CLIENT_SECRETS_JSON }}
+        run: |
+          mkdir -p app/src/main/assets
+          printf '%s' "$GOOGLE_CLIENT_SECRETS_JSON" > app/src/main/assets/client_secrets.json
+
       - name: Build Optimized Release APK
         run: ./gradlew assembleRelease --stacktrace
 
