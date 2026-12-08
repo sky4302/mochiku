@@ -102,17 +102,17 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          tag_name: v1.14.31
-          name: Mochiku v1.14.31
+          tag_name: v1.15.0
+          name: Mochiku v1.15.0
           body: |
-            ### Mochiku (餅ク) v1.14.31 - Panel Print Studio, 3×3 Grid Maker, Story Tempo & Crisp High-Res Exports
+            ### Mochiku (餅ク) v1.15.0 - Stability Sync, Story Recap Fix & Google Drive Sign-In Guard
             Mochiku is an honest open-source community fork of [Komikku](https://github.com/komikku-app/komikku) (built upon Tachiyomi and Mihon).
             
-            **What's New in v1.14.31:**
-            - **Panel Print Studio**: Frame reader panels in `4:5`, `1:1`, or `9:16` with up to `8×` focal zoom, `3200px` windowed decoding for tall webtoon strips, caption and spoiler hide toggle, and `1440px` PNG export/share (`Pictures/Mochiku/Prints`).
-            - **Manga 3×3 Grid Maker**: Build customizable Top-9 / 3×3 grids from reading stats or library search with palette harmonization, swap mode, and `1440px` PNG export (`Pictures/Mochiku/Grids`).
-            - **Story Rewind & Recap Share Upgrade**: Replaced Roulette with 24-hour **Reading Tempo** and ranked **Top 5** slides, added 1-tap Share inside Story Rewind linking to 6 share cards (`1080×1920`), and added **Save PNG** (`Pictures/Mochiku/Recaps`) with full edge-to-edge high-resolution canvas capture.
-            - **Spotlight v3 & UI Polish**: Added Feed/Mood controls and long-press preview to Library Spotlight, fixed **Downloaded only** and **Incognito mode** pill label truncation on the More screen, and switched notification badge accent color to **Slate Ink (`#465872`)** to stand apart from Komikku and Mihon.
+            **What's New in v1.15.0:**
+            - **Story Recap & Google Drive Sync Fixes**: Stacked 2-tier milestone layout in Story Recap so 5-digit chapter counts (`10000`) display cleanly without overlapping, guarded Google Drive OAuth sign-in when `client_secrets.json` is unavailable or unconfigured, and added conditional CI `client_secrets.json` packaging when `GOOGLE_CLIENT_SECRETS_JSON` is provided.
+            - **History, Cover & Library Update Reliability**: Fixed reading-duration double-counting across reader saves and backup restores, hardened cover metadata/stream decoding (`OutOfMemoryError` & concurrency guards), prevented library updates from overwriting custom cover URLs, and unblocked Android 8 library updates stuck at `0%` (`TransactionTooLargeException` + `try/finally` cleanup).
+            - **Reader, WebView & Startup Stability**: Fixed `0` reader-thread infinite spinners, forced instant-retry to redownload broken cached pages, kept tap navigation responsive after cancelled button presses, enforced split/double-page exclusivity, kept the app alive on WebView renderer crashes, serialized concurrent Cloudflare challenges, added `Sec-CH-UA` spoofing (`webkit = 1.16.0`), and fixed Samsung Android 9–11, Android TV, back-gesture, and cross-category range-selection crashes.
+            - **Sync, Extensions, Trackers & Delegated Sources**: Added upstream Sync merge/loop fixes (`48.sqm`), Global Search & Feed thread-leak fixes, extension installer/store/download/local-source fixes, R8 keep rules, and `extensions-lib 1.6` + MangaDex / 8muses / Pururin / Komga / LANraragi / E-Hentai / MAL / Shikimori fixes.
             
             ---
             ### Download Links (Choose for your phone):
