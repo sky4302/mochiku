@@ -167,7 +167,7 @@ private fun LibraryUpdateErrorUiItem(
     ) {
         Row(
             modifier = Modifier
-                .background(Color.Transparent)
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
                 .selectedBackground(selected)
                 .combinedClickable(
                     onClick = onClick,
@@ -218,11 +218,12 @@ private fun LibraryUpdateErrorUiItem(
 fun DismissBackground(dismissState: SwipeToDismissBoxState) {
     val direction = dismissState.dismissDirection
     val targetState = dismissState.targetValue
+    val isSwiping = direction != Settled
 
     val backgroundColor by animateColorAsState(
         when (direction) {
             Settled ->
-                MaterialTheme.colorScheme.surface
+                Color.Transparent
             StartToEnd ->
                 MaterialTheme.colorScheme.errorContainer
                     .copy(alpha = if (targetState == Settled) 0.45f else 1f)
@@ -230,6 +231,7 @@ fun DismissBackground(dismissState: SwipeToDismissBoxState) {
                 MaterialTheme.colorScheme.errorContainer
                     .copy(alpha = if (targetState == Settled) 0.45f else 1f)
         },
+        label = "dismissBackgroundColor",
     )
     val alignment = when (direction) {
         StartToEnd -> Alignment.CenterStart
@@ -244,11 +246,13 @@ fun DismissBackground(dismissState: SwipeToDismissBoxState) {
             .padding(horizontal = 20.dp),
         contentAlignment = alignment,
     ) {
-        Icon(
-            imageVector = Icons.Outlined.Delete,
-            contentDescription = stringResource(MR.strings.action_delete),
-            tint = MaterialTheme.colorScheme.onErrorContainer,
-        )
+        if (isSwiping) {
+            Icon(
+                imageVector = Icons.Outlined.Delete,
+                contentDescription = stringResource(MR.strings.action_delete),
+                tint = MaterialTheme.colorScheme.onErrorContainer,
+            )
+        }
     }
 }
 
