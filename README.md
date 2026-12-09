@@ -24,7 +24,7 @@
 
 ---
 
-## What Makes Mochiku Unique *(Ranked by Originality)*
+## What Makes Mochiku Unique 
 
 ### 1. Taste-Matched Library Spotlight (`LibrarySpotlightEngine`)
 *A discovery and curation engine inside your Library — unmatched in standard Tachiyomi/Mihon/Komikku forks.*
