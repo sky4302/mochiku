@@ -76,13 +76,12 @@ import eu.kanade.presentation.components.mochikuFilterChipColors
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.tachiyomi.ui.library.LibrarySpotlightData
 import eu.kanade.tachiyomi.ui.library.LibrarySpotlightUiState
+import eu.kanade.tachiyomi.ui.library.SpotlightAction
 import eu.kanade.tachiyomi.ui.library.SpotlightCoordinatorState
 import eu.kanade.tachiyomi.ui.library.SpotlightMangaItem
 import eu.kanade.tachiyomi.ui.library.SpotlightSourceOption
-import eu.kanade.tachiyomi.ui.library.buildVisibleSpotlightChips
 import eu.kanade.tachiyomi.ui.library.statusLabel
 import kotlinx.collections.immutable.ImmutableList
-import kotlinx.coroutines.delay
 import tachiyomi.domain.library.service.LibraryPreferences.LibrarySpotlightFeedType
 import tachiyomi.domain.library.service.LibraryPreferences.LibrarySpotlightMode
 import tachiyomi.domain.manga.model.Manga
@@ -90,74 +89,59 @@ import tachiyomi.domain.manga.model.asMangaCover
 
 private const val MAX_INLINE_SOURCES = 4
 
-@Composable
-fun LibrarySpotlightHeader(
-    spotlight: SpotlightCoordinatorState,
-    onSelectMode: (LibrarySpotlightMode) -> Unit,
-    onSelectSource: (Long) -> Unit,
-    onToggleBarSource: (Long) -> Unit,
-    onOpenSource: (Long) -> Unit,
-    onRefresh: () -> Unit,
-    onClickManga: (Manga) -> Unit,
-    onClickRead: (Manga) -> Unit,
-    onToggleFavorite: (Manga) -> Unit,
-    onHeroFocused: (Manga) -> Unit,
-    modifier: Modifier = Modifier,
-    onSelectFeedType: (LibrarySpotlightFeedType) -> Unit = {},
-    onSelectMoodGenre: (String?) -> Unit = {},
-) {
-    LibrarySpotlightHeader(
-        spotlightState = spotlight.uiState,
-        spotlightMode = spotlight.mode,
-        sources = spotlight.sources,
-        selectedSourceId = spotlight.sourceId,
-        pinnedBarSourceIds = spotlight.pinnedBarSourceIds,
-        favoriteIds = spotlight.favoriteIds,
-        onSelectMode = onSelectMode,
-        onSelectSource = onSelectSource,
-        onToggleBarSource = onToggleBarSource,
-        onOpenSource = onOpenSource,
-        onRefresh = onRefresh,
-        onClickManga = onClickManga,
-        onClickRead = onClickRead,
-        onToggleFavorite = onToggleFavorite,
-        onHeroFocused = onHeroFocused,
-        modifier = modifier,
-        feedType = spotlight.feedType,
-        availableTasteGenres = spotlight.availableTasteGenres,
-        selectedMoodGenre = spotlight.selectedMoodGenre,
-        onSelectFeedType = onSelectFeedType,
-        onSelectMoodGenre = onSelectMoodGenre,
-    )
+internal fun buildVisibleSpotlightChips(
+    sources: List<SpotlightSourceOption>,
+    selectedSourceId: Long,
+    pinnedBarIds: Set<Long> = emptySet(),
+    limit: Int = MAX_INLINE_SOURCES,
+): List<SpotlightSourceOption> {
+    if (sources.isEmpty() || limit <= 0) return emptyList()
+    val pinned = if (pinnedBarIds.isNotEmpty()) {
+        sources.filter { it.id in pinnedBarIds }
+    } else {
+        emptyList()
+    }
+    val base = if (pinned.isNotEmpty()) pinned else sources.take(limit)
+    val selected = sources.firstOrNull { it.id == selectedSourceId }
+    return when {
+        selected == null -> base
+        base.any { it.id == selected.id } -> base
+        pinned.isNotEmpty() -> listOf(selected) + pinned
+        else -> listOf(selected) + base.take(limit - 1)
+    }
 }
 
 @Composable
 fun LibrarySpotlightHeader(
-    spotlightState: LibrarySpotlightUiState,
-    spotlightMode: LibrarySpotlightMode,
-    sources: ImmutableList<SpotlightSourceOption>,
-    selectedSourceId: Long,
-    favoriteIds: Set<Long>,
-    onSelectMode: (LibrarySpotlightMode) -> Unit,
-    onSelectSource: (Long) -> Unit,
-    onRefresh: () -> Unit,
+    spotlight: SpotlightCoordinatorState,
+    onAction: (SpotlightAction) -> Unit,
+    onOpenSource: (Long) -> Unit,
     onClickManga: (Manga) -> Unit,
     onClickRead: (Manga) -> Unit,
-    onToggleFavorite: (Manga) -> Unit,
-    onHeroFocused: (Manga) -> Unit,
     modifier: Modifier = Modifier,
-    pinnedBarSourceIds: Set<Long> = emptySet(),
-    onToggleBarSource: (Long) -> Unit = {},
-    onOpenSource: (Long) -> Unit = {},
-    feedType: LibrarySpotlightFeedType = LibrarySpotlightFeedType.TASTE_POPULAR,
-    availableTasteGenres: List<String> = emptyList(),
-    selectedMoodGenre: String? = null,
-    onSelectFeedType: (LibrarySpotlightFeedType) -> Unit = {},
-    onSelectMoodGenre: (String?) -> Unit = {},
 ) {
+    val spotlightState = spotlight.uiState
+    val spotlightMode = spotlight.mode
     if (spotlightState is LibrarySpotlightUiState.Hidden || spotlightMode == LibrarySpotlightMode.OFF) {
         return
     }
+
+    val sources = spotlight.sources
+    val selectedSourceId = spotlight.sourceId
+    val pinnedBarSourceIds = spotlight.pinnedBarSourceIds
+    val favoriteIds = spotlight.favoriteIds
+    val feedType = spotlight.feedType
+    val availableTasteGenres = spotlight.availableTasteGenres
+    val selectedMoodGenre = spotlight.selectedMoodGenre
+
+    val onSelectMode: (LibrarySpotlightMode) -> Unit = { onAction(SpotlightAction.Settings.SetMode(it)) }
+    val onSelectSource: (Long) -> Unit = { onAction(SpotlightAction.Settings.SelectSource(it)) }
+    val onToggleBarSource: (Long) -> Unit = { onAction(SpotlightAction.Settings.TogglePinnedSource(it)) }
+    val onRefresh: () -> Unit = { onAction(SpotlightAction.Refresh) }
+    val onToggleFavorite: (Manga) -> Unit = { onAction(SpotlightAction.ToggleFavorite(it)) }
+    val onHeroFocused: (Manga) -> Unit = { onAction(SpotlightAction.EnrichManga(it)) }
+    val onSelectFeedType: (LibrarySpotlightFeedType) -> Unit = { onAction(SpotlightAction.SetFeedType(it)) }
+    val onSelectMoodGenre: (String?) -> Unit = { onAction(SpotlightAction.SetMoodGenre(it)) }
 
     val haptic = LocalHapticFeedback.current
     var showMoreSourcesDialog by remember { mutableStateOf(false) }
@@ -315,7 +299,8 @@ fun LibrarySpotlightHeader(
     if (previewItem != null) {
         SpotlightPreviewDialog(
             item = previewItem,
-            isFavorite = previewItem.manga.id in favoriteIds || previewItem.manga.favorite,
+            isFavorite = previewItem.manga.id in favoriteIds,
+            isLoadingDetails = previewItem.manga.id in spotlight.enrichingMangaIds,
             onClickRead = {
                 previewMangaId = null
                 onClickRead(previewItem.manga)
@@ -610,7 +595,7 @@ private fun SpotlightHeroCarousel(
 
     LaunchedEffect(pagerState.currentPage, heroes) {
         val current = heroes.getOrNull(pagerState.currentPage)
-        if (current != null && current.manga.genre.isNullOrEmpty()) {
+        if (current != null && (current.manga.genre.isNullOrEmpty() || current.manga.description.isNullOrBlank())) {
             onHeroFocused(current.manga)
         }
     }
@@ -622,7 +607,7 @@ private fun SpotlightHeroCarousel(
         modifier = Modifier.fillMaxWidth(),
     ) { page ->
         val item = heroes[page]
-        val isFavorite = item.manga.id in favoriteIds || item.manga.favorite
+        val isFavorite = item.manga.id in favoriteIds
         SpotlightHeroCard(
             item = item,
             pageIndex = page,
@@ -924,7 +909,7 @@ private fun SpotlightPicksShelf(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     rowItems.forEach { pick ->
-                        val isSaved = pick.manga.id in favoriteIds || pick.manga.favorite
+                        val isSaved = pick.manga.id in favoriteIds
                         SpotlightPickCard(
                             item = pick,
                             isSaved = isSaved,
@@ -1371,23 +1356,14 @@ private fun SpotlightChoiceChip(
 private fun SpotlightPreviewDialog(
     item: SpotlightMangaItem,
     isFavorite: Boolean,
+    isLoadingDetails: Boolean,
     onClickRead: () -> Unit,
     onToggleFavorite: () -> Unit,
     onOpenDetails: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val manga = item.manga
-    var isWaitingForDetails by remember(manga.id) {
-        mutableStateOf(manga.description.isNullOrBlank() && manga.source > 0L)
-    }
-    LaunchedEffect(manga.id, manga.description) {
-        if (!manga.description.isNullOrBlank()) {
-            isWaitingForDetails = false
-        } else if (isWaitingForDetails) {
-            delay(3000)
-            isWaitingForDetails = false
-        }
-    }
+    val isWaitingForDetails = isLoadingDetails && manga.description.isNullOrBlank()
 
     val credits = remember(manga.author, manga.artist) {
         listOfNotNull(

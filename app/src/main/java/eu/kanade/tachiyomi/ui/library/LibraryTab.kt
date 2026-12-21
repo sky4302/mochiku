@@ -29,7 +29,6 @@ import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.TabOptions
-import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.library.DeleteLibraryMangaDialog
 import eu.kanade.presentation.library.LibrarySettingsDialog
@@ -121,6 +120,7 @@ data object LibraryTab : Tab {
         val screenModel = rememberScreenModel { LibraryScreenModel() }
         val settingsScreenModel = rememberScreenModel { LibrarySettingsScreenModel() }
         val state by screenModel.state.collectAsState()
+        val spotlightState by screenModel.spotlight.state.collectAsState()
 
         val snackbarHostState = remember { SnackbarHostState() }
 
@@ -320,23 +320,19 @@ data object LibraryTab : Tab {
                         showPageTabs = state.showCategoryTabs || !state.searchQuery.isNullOrEmpty(),
                         onChangeCurrentPage = screenModel::updateActiveCategoryIndex,
                         onClickManga = { navigator.push(MangaScreen(it)) },
-                        spotlightHeader = if (state.spotlight.uiState !is LibrarySpotlightUiState.Hidden) {
+                        spotlightHeader = if (spotlightState.uiState !is LibrarySpotlightUiState.Hidden) {
                             {
                                 LibrarySpotlightHeader(
-                                    spotlight = state.spotlight,
-                                    onSelectMode = screenModel::setSpotlightMode,
-                                    onSelectSource = screenModel::setSpotlightSource,
-                                    onToggleBarSource = screenModel::toggleSpotlightBarSource,
+                                    spotlight = spotlightState,
+                                    onAction = screenModel.spotlight::dispatch,
                                     onOpenSource = { sourceId ->
-                                        val useNewNav = Injekt.get<UiPreferences>().useNewSourceNavigation().get()
-                                        val destination = if (useNewNav) {
+                                        val destination = if (screenModel.useNewSourceNavigation) {
                                             SourceFeedScreen(sourceId)
                                         } else {
                                             BrowseSourceScreen(sourceId, GetRemoteManga.QUERY_POPULAR)
                                         }
                                         navigator.push(destination)
                                     },
-                                    onRefresh = screenModel::refreshSpotlight,
                                     onClickManga = { manga -> navigator.push(MangaScreen(manga.id)) },
                                     onClickRead = { manga ->
                                         scope.launchIO {
@@ -352,10 +348,6 @@ data object LibraryTab : Tab {
                                             }
                                         }
                                     },
-                                    onToggleFavorite = screenModel::toggleSpotlightFavorite,
-                                    onHeroFocused = screenModel::enrichSpotlightHero,
-                                    onSelectFeedType = screenModel::setSpotlightFeedType,
-                                    onSelectMoodGenre = screenModel::setSpotlightMoodGenre,
                                 )
                             }
                         } else {

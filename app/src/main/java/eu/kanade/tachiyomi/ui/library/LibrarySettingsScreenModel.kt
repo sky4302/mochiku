@@ -5,6 +5,7 @@ import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import eu.kanade.core.preference.asState
 import eu.kanade.domain.base.BasePreferences
+import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
@@ -18,6 +19,7 @@ import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.library.model.LibrarySort
 import tachiyomi.domain.library.service.LibraryPreferences
+import tachiyomi.domain.source.service.SourceManager
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import kotlin.time.Duration.Companion.seconds
@@ -28,7 +30,15 @@ class LibrarySettingsScreenModel(
     private val setDisplayMode: SetDisplayMode = Injekt.get(),
     private val setSortModeForCategory: SetSortModeForCategory = Injekt.get(),
     trackerManager: TrackerManager = Injekt.get(),
+    sourceManager: SourceManager = Injekt.get(),
+    sourcePreferences: SourcePreferences = Injekt.get(),
 ) : ScreenModel {
+
+    internal val spotlightSettings = SpotlightSettingsController(
+        scope = screenModelScope,
+        libraryPreferences = libraryPreferences,
+        sourceCatalog = KomikkuSpotlightSourceCatalog(sourceManager, sourcePreferences),
+    )
 
     val trackersFlow = trackerManager.loggedInTrackersFlow()
         .stateIn(

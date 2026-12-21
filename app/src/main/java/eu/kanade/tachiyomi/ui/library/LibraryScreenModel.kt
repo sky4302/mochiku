@@ -20,6 +20,7 @@ import eu.kanade.domain.manga.interactor.SmartSearchMerge
 import eu.kanade.domain.manga.interactor.UpdateManga
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.sync.SyncPreferences
+import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.components.SEARCH_DEBOUNCE_MILLIS
 import eu.kanade.presentation.library.components.LibraryToolbarTitle
 import eu.kanade.presentation.manga.DownloadAction
@@ -110,6 +111,7 @@ import tachiyomi.domain.manga.interactor.GetLibraryManga
 import tachiyomi.domain.manga.interactor.GetMergedMangaById
 import tachiyomi.domain.manga.interactor.GetSearchTags
 import tachiyomi.domain.manga.interactor.GetSearchTitles
+import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.interactor.SetCustomMangaInfo
 import tachiyomi.domain.manga.model.CustomMangaInfo
 import tachiyomi.domain.manga.model.Manga
@@ -162,6 +164,8 @@ class LibraryScreenModel(
     // KMK -->
     private val smartSearchMerge: SmartSearchMerge = Injekt.get(),
     // KMK <--
+    private val networkToLocalManga: NetworkToLocalManga = Injekt.get(),
+    private val uiPreferences: UiPreferences = Injekt.get(),
 ) : StateScreenModel<LibraryScreenModel.State>(State()) {
 
     // SY -->
@@ -1642,38 +1646,28 @@ class LibraryScreenModel(
     }
     // SY <--
 
-    private val spotlightController = LibrarySpotlightController(
+    val useNewSourceNavigation: Boolean
+        get() = uiPreferences.useNewSourceNavigation().get()
+
+    private val spotlightSourceCatalog = KomikkuSpotlightSourceCatalog(sourceManager, sourcePreferences)
+
+    internal val spotlight = SpotlightCoordinator(
         scope = screenModelScope,
+        settingsController = SpotlightSettingsController(
+            scope = screenModelScope,
+            libraryPreferences = libraryPreferences,
+            sourceCatalog = spotlightSourceCatalog,
+        ),
         libraryPreferences = libraryPreferences,
-        sourceManager = sourceManager,
-        sourcePreferences = sourcePreferences,
-        getLibraryManga = getLibraryManga,
+        sourceCatalog = spotlightSourceCatalog,
+        libraryPort = KomikkuSpotlightLibraryPort(
+            getLibraryManga = getLibraryManga,
+            networkToLocalManga = networkToLocalManga,
+            updateManga = updateManga,
+            getCategories = getCategories,
+            setMangaCategories = setMangaCategories,
+        ),
     )
-
-    init {
-        spotlightController.state
-            .onEach { spotlight ->
-                mutableState.update { it.copy(spotlight = spotlight) }
-            }
-            .launchIn(screenModelScope)
-    }
-
-    fun setSpotlightMode(mode: LibraryPreferences.LibrarySpotlightMode) = spotlightController.setMode(mode)
-
-    fun setSpotlightSource(sourceId: Long) = spotlightController.selectSource(sourceId)
-
-    fun setSpotlightFeedType(feedType: LibraryPreferences.LibrarySpotlightFeedType) =
-        spotlightController.setFeedType(feedType)
-
-    fun setSpotlightMoodGenre(genre: String?) = spotlightController.setMoodGenre(genre)
-
-    fun toggleSpotlightBarSource(sourceId: Long) = spotlightController.toggleBarSource(sourceId)
-
-    fun refreshSpotlight() = spotlightController.refresh()
-
-    fun enrichSpotlightHero(manga: Manga) = spotlightController.enrichHero(manga)
-
-    fun toggleSpotlightFavorite(manga: Manga) = spotlightController.toggleFavorite(manga)
 
     // KMK -->
     /**
@@ -1745,7 +1739,6 @@ class LibraryScreenModel(
         val showMangaContinueButton: Boolean = false,
         val dialog: Dialog? = null,
         val libraryData: LibraryData = LibraryData(),
-        val spotlight: SpotlightCoordinatorState = SpotlightCoordinatorState(),
         private val activeCategoryIndex: Int = 0,
         // KMK -->
         private val activeCategoryId: Long? = null,

@@ -22,8 +22,9 @@ import eu.kanade.presentation.more.settings.widget.TriStateListDialog
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
 import eu.kanade.tachiyomi.ui.category.CategoryScreen
 import eu.kanade.tachiyomi.ui.category.genre.SortTagScreen
+import eu.kanade.tachiyomi.ui.library.KomikkuSpotlightSourceCatalog
 import eu.kanade.tachiyomi.ui.library.SpotlightSourceOption
-import eu.kanade.tachiyomi.ui.library.observeSpotlightSources
+import eu.kanade.tachiyomi.ui.library.SpotlightSourceSnapshot
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableMap
@@ -68,9 +69,10 @@ object SettingsLibraryScreen : SearchableSettings {
         val sourceManager = remember { Injekt.get<SourceManager>() }
         val sourcePreferences = remember { Injekt.get<SourcePreferences>() }
         val allCategories by getCategories.subscribe().collectAsState(initial = emptyList())
-        val spotlightSources by remember {
-            observeSpotlightSources(sourceManager, sourcePreferences)
-        }.collectAsState(initial = persistentListOf())
+        val spotlightSnapshot by remember {
+            KomikkuSpotlightSourceCatalog(sourceManager, sourcePreferences).observeSources()
+        }.collectAsState(initial = SpotlightSourceSnapshot())
+        val spotlightSources = spotlightSnapshot.sources
 
         return listOf(
             getCategoriesGroup(LocalNavigator.currentOrThrow, allCategories, libraryPreferences),
