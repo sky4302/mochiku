@@ -20,3 +20,12 @@ The multi-adapter port abstracting extension discovery and catalog resolution ac
 
 ### `SpotlightLibraryPort`
 The multi-adapter port consolidating `GetLibraryManga`, `NetworkToLocalManga`, `UpdateManga`, `GetCategories`, and `SetMangaCategories` for `SpotlightCoordinator` (`KomikkuSpotlightLibraryPort` in production, `FakeSpotlightLibraryPort` in JVM tests).
+
+## Continue Reading
+
+### `ContinueReadingSession`
+The single deepened `:domain` module coordinating Continue Reading and re-read session state (`tachiyomi.domain.history.interactor.ContinueReadingSession`).
+- **Interface:** `subscribe(): Flow<ContinueReadingItem?>`, `recordProgress(event: ProgressEvent)`, and `invalidateAfter(scope: Invalidation, mutation: suspend () -> T)`.
+- **Owns:** Target chapter resolution across reading history and upcoming chapters, private re-read state encoding/parsing (`pref_continue_reading_reread_state`), `UnreadRead` vs `Reread` state transitions under a mutex, and pre/post history-reset reconciliation invoked by `RemoveHistory`.
+- **Replaces:** `GetContinueReading`, serialized re-read helpers on `HistoryPreferences`, and inline re-read branching in `ReaderViewModel`.
+- **Peers:** `ContinueReadingBarScreenModel` (`:app`) adapts `ContinueReadingSession.subscribe()` to `UiPreferences.showContinueReadingBar()`, `ContinueReadingBarState`, and session swipe dismissal.

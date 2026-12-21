@@ -92,10 +92,10 @@ import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.chapter.service.getChapterSort
 import tachiyomi.domain.download.service.DownloadPreferences
+import tachiyomi.domain.history.interactor.ContinueReadingSession
 import tachiyomi.domain.history.interactor.GetNextChapters
 import tachiyomi.domain.history.interactor.UpsertHistory
 import tachiyomi.domain.history.model.HistoryUpdate
-import tachiyomi.domain.history.service.HistoryPreferences
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.interactor.GetFlatMetadataById
 import tachiyomi.domain.manga.interactor.GetManga
@@ -141,7 +141,7 @@ class ReaderViewModel @JvmOverloads constructor(
     private val getMergedChaptersByMangaId: GetMergedChaptersByMangaId = Injekt.get(),
     // SY <--
     // KMK -->
-    private val historyPreferences: HistoryPreferences = Injekt.get(),
+    private val continueReadingSession: ContinueReadingSession = Injekt.get(),
     // KMK <--
 ) : ViewModel() {
 
@@ -831,29 +831,13 @@ class ReaderViewModel @JvmOverloads constructor(
             val targetMangaId = manga?.id ?: readerChapter.chapter.manga_id ?: -1L
             val chapterId = readerChapter.chapter.id!!
             readerChapter.chapter.last_page_read = pageIndex
-
-            if (readerChapter.pages?.lastIndex == pageIndex ||
+            val isCompleted = readerChapter.pages?.lastIndex == pageIndex ||
                 // SY -->
                 (hasExtraPage && readerChapter.pages?.lastIndex?.minus(1) == page.index)
-                // SY <--
-            ) {
+            // SY <--
+
+            if (isCompleted) {
                 updateChapterProgressOnComplete(readerChapter)
-                // KMK -->
-                if (targetMangaId > 0L) {
-                    val currentReread = HistoryPreferences.parseRereadState(
-                        historyPreferences.rereadContinueState().get(),
-                    )
-                    if (wasAlreadyRead || currentReread?.mangaId == targetMangaId) {
-                        historyPreferences.setRereadState(
-                            mangaId = targetMangaId,
-                            chapterId = chapterId,
-                            isCompleted = true,
-                        )
-                    } else {
-                        historyPreferences.clearRereadState()
-                    }
-                }
-                // KMK <--
 
                 // SY -->
                 // Check if syncing is enabled for chapter read:
@@ -861,34 +845,31 @@ class ReaderViewModel @JvmOverloads constructor(
                     SyncDataJob.startNow(Injekt.get<Application>())
                 }
                 // SY <--
-            } else if (wasAlreadyRead) {
-                // KMK -->
-                if (targetMangaId > 0L) {
-                    historyPreferences.setRereadState(
-                        mangaId = targetMangaId,
-                        chapterId = chapterId,
-                        isCompleted = false,
-                    )
-                }
-                // KMK <--
-            } else if (targetMangaId > 0L) {
-                // KMK -->
-                val currentReread = HistoryPreferences.parseRereadState(
-                    historyPreferences.rereadContinueState().get(),
-                )
-                if (currentReread?.mangaId == targetMangaId && currentReread.chapterId == chapterId) {
-                    historyPreferences.clearRereadState()
-                }
-                // KMK <--
             }
 
             updateChapter.await(
                 ChapterUpdate(
-                    id = readerChapter.chapter.id!!,
+                    id = chapterId,
                     read = readerChapter.chapter.read,
                     lastPageRead = readerChapter.chapter.last_page_read.toLong(),
                 ),
             )
+
+            // KMK -->
+            val progressEvent = if (wasAlreadyRead) {
+                ContinueReadingSession.ProgressEvent.Reread(
+                    mangaId = targetMangaId,
+                    chapterId = chapterId,
+                    isCompleted = isCompleted,
+                )
+            } else {
+                ContinueReadingSession.ProgressEvent.UnreadRead(
+                    mangaId = targetMangaId,
+                    chapterId = chapterId,
+                )
+            }
+            continueReadingSession.recordProgress(progressEvent)
+            // KMK <--
 
             // SY -->
             // Check if syncing is enabled for chapter open:

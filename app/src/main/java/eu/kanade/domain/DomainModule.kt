@@ -174,7 +174,7 @@ class DomainModule : InjektModule {
         addSingletonFactory<HistoryRepository> { HistoryRepositoryImpl(get()) }
         addFactory { GetHistory(get()) }
         addFactory { UpsertHistory(get()) }
-        addFactory { RemoveHistory(get()) }
+        addFactory { RemoveHistory(get(), get()) }
         addFactory { GetTotalReadDuration(get()) }
 
         addFactory { DeleteDownload(get(), get()) }

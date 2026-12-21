@@ -4,7 +4,7 @@ import eu.kanade.domain.extension.interactor.RefreshExtensionStores
 import tachiyomi.data.libraryUpdateError.LibraryUpdateErrorRepositoryImpl
 import tachiyomi.data.libraryUpdateError.LibraryUpdateErrorWithRelationsRepositoryImpl
 import tachiyomi.data.libraryUpdateErrorMessage.LibraryUpdateErrorMessageRepositoryImpl
-import tachiyomi.domain.history.interactor.GetContinueReading
+import tachiyomi.domain.history.interactor.ContinueReadingSession
 import tachiyomi.domain.history.interactor.GetPassportStamps
 import tachiyomi.domain.libraryUpdateError.interactor.DeleteLibraryUpdateErrors
 import tachiyomi.domain.libraryUpdateError.interactor.GetLibraryUpdateErrorWithRelations
@@ -40,7 +40,7 @@ class KMKDomainModule : InjektModule {
         addFactory { DeleteLibraryUpdateErrors(get()) }
         addFactory { InsertLibraryUpdateErrors(get()) }
 
-        addFactory { GetContinueReading(get(), get(), get(), get()) }
+        addSingletonFactory { ContinueReadingSession(get(), get(), get(), get()) }
         addFactory { GetPassportStamps(get(), get(), get()) }
         addFactory { RefreshExtensionStores(get(), get()) }
     }

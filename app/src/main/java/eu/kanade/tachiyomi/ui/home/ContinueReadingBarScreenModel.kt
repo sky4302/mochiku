@@ -5,12 +5,15 @@ import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import eu.kanade.domain.ui.UiPreferences
 import exh.log.xLogE
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
-import tachiyomi.domain.history.interactor.GetContinueReading
+import tachiyomi.domain.history.interactor.ContinueReadingSession
 import tachiyomi.domain.history.model.ContinueReadingItem
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -25,8 +28,9 @@ sealed interface ContinueReadingBarState {
  * Tracks the latest reading target for [HomeScreen]'s floating continue-reading bar and handles
  * session-scoped swipe dismissal that automatically re-arms on any newer reading timestamp.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class ContinueReadingBarScreenModel(
-    private val getContinueReading: GetContinueReading = Injekt.get(),
+    private val continueReadingSession: ContinueReadingSession = Injekt.get(),
     private val uiPreferences: UiPreferences = Injekt.get(),
 ) : StateScreenModel<ContinueReadingBarState>(ContinueReadingBarState.Hidden) {
 
@@ -34,17 +38,26 @@ class ContinueReadingBarScreenModel(
 
     init {
         screenModelScope.launch {
-            combine(
-                uiPreferences.showContinueReadingBar().changes(),
-                getContinueReading.subscribe(),
-                dismissedAt,
-            ) { enabled, item, dismissedReadAt ->
-                when {
-                    !enabled || item == null -> ContinueReadingBarState.Hidden
-                    dismissedReadAt != null && item.lastReadAt <= dismissedReadAt -> ContinueReadingBarState.Hidden
-                    else -> ContinueReadingBarState.Visible(item)
+            uiPreferences.showContinueReadingBar().changes()
+                .distinctUntilChanged()
+                .flatMapLatest { enabled ->
+                    if (!enabled) {
+                        flowOf(ContinueReadingBarState.Hidden)
+                    } else {
+                        combine(
+                            continueReadingSession.subscribe(),
+                            dismissedAt,
+                        ) { item, dismissedReadAt ->
+                            when {
+                                item == null -> ContinueReadingBarState.Hidden
+                                dismissedReadAt != null && item.lastReadAt <= dismissedReadAt -> {
+                                    ContinueReadingBarState.Hidden
+                                }
+                                else -> ContinueReadingBarState.Visible(item)
+                            }
+                        }
+                    }
                 }
-            }
                 .catch { error ->
                     xLogE("Failed to observe continue-reading bar state", error)
                     emit(ContinueReadingBarState.Hidden)
