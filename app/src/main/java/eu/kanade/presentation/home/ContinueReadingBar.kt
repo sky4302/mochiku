@@ -1,5 +1,6 @@
 package eu.kanade.presentation.home
 
+// KMK -->
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -11,11 +12,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
@@ -33,9 +32,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -44,10 +40,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
-import dev.chrisbanes.haze.HazeDefaults
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.hazeEffect
+import eu.kanade.presentation.components.CapsuleStyle
+import eu.kanade.presentation.components.FrostedCapsule
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import eu.kanade.presentation.util.formatChapterNumber
@@ -57,6 +52,7 @@ import tachiyomi.domain.history.model.ContinueReadingItem
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.domain.manga.model.MangaCover as DomainMangaCover
+// KMK <--
 
 /**
  * Floating capsule bar positioned above the bottom navigation pill to jump directly back into the
@@ -139,6 +135,7 @@ private fun ContinueReadingCapsule(
     }
 }
 
+// KMK -->
 @Composable
 private fun ContinueReadingCapsuleSurface(
     item: ContinueReadingItem,
@@ -149,7 +146,6 @@ private fun ContinueReadingCapsuleSurface(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val isDarkSurface = colorScheme.surface.luminance() < 0.5f
-    val containerColor = colorScheme.surfaceContainer.copy(alpha = if (isDarkSurface) 0.70f else 0.84f)
     val pageNumber = (item.chapter.lastPageRead + 1).coerceAtLeast(1L)
     val subtitle = if (item.chapter.isRecognizedNumber) {
         stringResource(
@@ -165,48 +161,11 @@ private fun ContinueReadingCapsuleSurface(
         )
     }
 
-    Surface(
+    FrostedCapsule(
+        hazeState = hazeState,
+        style = CapsuleStyle.ContinueReading,
+        modifier = modifier,
         onClick = onBarClick,
-        modifier = modifier
-            .fillMaxWidth()
-            .height(50.dp)
-            .shadow(
-                elevation = 8.dp,
-                shape = RoundedCornerShape(50),
-                spotColor = colorScheme.scrim.copy(alpha = 0.30f),
-                ambientColor = colorScheme.scrim.copy(alpha = 0.18f),
-            )
-            .clip(RoundedCornerShape(50))
-            .then(
-                if (hazeState != null) {
-                    Modifier.hazeEffect(
-                        state = hazeState,
-                        style = HazeStyle(
-                            backgroundColor = Color.Transparent,
-                            tint = HazeDefaults.tint(containerColor),
-                            blurRadius = 24.dp,
-                        ),
-                    )
-                } else {
-                    Modifier
-                },
-            ),
-        shape = RoundedCornerShape(50),
-        color = if (hazeState != null) Color.Transparent else containerColor,
-        border = BorderStroke(
-            width = 1.dp,
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    if (isDarkSurface) {
-                        Color.White.copy(alpha = 0.22f)
-                    } else {
-                        colorScheme.outlineVariant.copy(alpha = 0.55f)
-                    },
-                    colorScheme.outlineVariant.copy(alpha = if (isDarkSurface) 0.35f else 0.45f),
-                ),
-            ),
-        ),
-        tonalElevation = 0.dp,
     ) {
         Row(
             modifier = Modifier
@@ -269,6 +228,7 @@ private fun ContinueReadingCapsuleSurface(
         }
     }
 }
+// KMK <--
 
 @PreviewLightDark
 @Composable

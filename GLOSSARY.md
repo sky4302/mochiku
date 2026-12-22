@@ -63,3 +63,11 @@ A ready reading with a captured local date, profile and unlocked stamps. Profile
 
 ### `MochikuProfileStore`
 Shared local identity in `mochiku_profile_prefs`. A `ProfileDraft` holds uncommitted name and photo choices. Saving imports the selected photo through `ProfilePhotos` before replacing the stored identity. Dismissing a draft has no storage effects.
+
+## Capsule controls
+
+### `FrostedCapsule`
+Home navigation and Continue Reading share the frosted surface and its tinted fallback. Home supplies the Haze source. Continue Reading owns its swipe dismissal, manga click and resume action.
+
+### `SpringCapsuleSelector`
+A drag previews a logical tab through immutable `CapsuleMotion` snapshots. The selector mirrors input and highlight bounds for right-to-left layouts. A change in tab order, width or direction cancels the preview. Navigation accepts a drag back to the selected tab for reselect. Text tabs suppress that release. Both accept direct taps.

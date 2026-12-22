@@ -1,17 +1,19 @@
 package eu.kanade.presentation.theme
 
+// KMK -->
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import eu.kanade.domain.ui.model.AppTheme
+import eu.kanade.presentation.components.resolveCapsuleNavHighlightColors
 import eu.kanade.presentation.theme.colorscheme.MochikuColorScheme
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.base.delegate.ThemingDelegate
-import eu.kanade.tachiyomi.ui.home.resolveCapsuleNavHighlightColors
 import io.kotest.matchers.floats.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import org.junit.jupiter.api.Test
 import kotlin.math.abs
+// KMK <--
 
 class MochikuThemeContrastTest {
 

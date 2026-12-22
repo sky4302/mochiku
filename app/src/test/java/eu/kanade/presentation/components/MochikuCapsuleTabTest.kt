@@ -1,55 +1,86 @@
+// KMK -->
 package eu.kanade.presentation.components
 
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 
 class MochikuCapsuleTabTest {
+    private val row = CapsuleLayout(listOf("a", "b", "c"), 300, false)
+    private val nav = CapsuleGesture(SelectorStyle.Navigation)
 
     @Test
-    fun `zero width or empty tabs return null drag slot and zero hovered slot`() {
-        computeCapsuleDragSlotFloat(pointerX = 50f, rowWidthPx = 0f, tabCount = 3) shouldBe null
-        computeCapsuleDragSlotFloat(pointerX = 50f, rowWidthPx = 300f, tabCount = 0) shouldBe null
-        resolveCapsuleHoveredSlot(pointerX = 50f, rowWidthPx = 0f, tabCount = 3) shouldBe 0
-        resolveCapsuleHoveredSlot(pointerX = 50f, rowWidthPx = 300f, tabCount = 0) shouldBe 0
-        resolveCapsuleTabIndex(dragSlotFloat = null, tabCount = 3) shouldBe null
-        resolveCapsuleTabIndex(dragSlotFloat = 1f, tabCount = 0) shouldBe null
+    fun `missing selection stays hidden unless the user previews a valid slot`() {
+        row.visibleIndex(-1, null) shouldBe null
+        row.visibleIndex(3, null) shouldBe null
+        row.visibleIndex(-1, nav.start(row, 150f)) shouldBe 1
+        row.visibleIndex(2, null) shouldBe 2
     }
 
     @Test
-    fun `drag slot and hovered slot clamp cleanly across left and right bounds`() {
-        val width = 300f
-        computeCapsuleDragSlotFloat(-40f, width, 3) shouldBe 0f
-        computeCapsuleDragSlotFloat(400f, width, 3) shouldBe 2f
-        resolveCapsuleHoveredSlot(-40f, width, 3) shouldBe 0
-        resolveCapsuleHoveredSlot(400f, width, 3) shouldBe 2
-        resolveCapsuleTabIndex(-2f, 3) shouldBe 0
-        resolveCapsuleTabIndex(5f, 3) shouldBe 2
+    fun `mirrored drag previews and commits the visible slot once`() {
+        for (rtl in listOf(false, true)) {
+            for (count in 3..4) {
+                val layout = CapsuleLayout((1..count).toList(), count * 100, rtl)
+                repeat(count) { index ->
+                    val x = index * 100 + 50f
+                    val preview = nav.start(layout, if (rtl) layout.width - x else x)
+                    preview?.position shouldBe index.toFloat()
+                    nav.release(layout, -1) shouldBe index
+                    nav.release(layout, -1) shouldBe null
+                }
+            }
+        }
     }
 
     @Test
-    fun `slot midpoints map accurately across 3 and 4 tab capsule rows`() {
-        val browseWidth = 300f
-        resolveCapsuleTabIndex(computeCapsuleDragSlotFloat(50f, browseWidth, 3), 3) shouldBe 0
-        resolveCapsuleTabIndex(computeCapsuleDragSlotFloat(150f, browseWidth, 3), 3) shouldBe 1
-        resolveCapsuleTabIndex(computeCapsuleDragSlotFloat(250f, browseWidth, 3), 3) shouldBe 2
-        resolveCapsuleHoveredSlot(50f, browseWidth, 3) shouldBe 0
-        resolveCapsuleHoveredSlot(150f, browseWidth, 3) shouldBe 1
-        resolveCapsuleHoveredSlot(250f, browseWidth, 3) shouldBe 2
-
-        val dialogWidth = 400f
-        resolveCapsuleTabIndex(computeCapsuleDragSlotFloat(50f, dialogWidth, 4), 4) shouldBe 0
-        resolveCapsuleTabIndex(computeCapsuleDragSlotFloat(150f, dialogWidth, 4), 4) shouldBe 1
-        resolveCapsuleTabIndex(computeCapsuleDragSlotFloat(250f, dialogWidth, 4), 4) shouldBe 2
-        resolveCapsuleTabIndex(computeCapsuleDragSlotFloat(350f, dialogWidth, 4), 4) shouldBe 3
+    fun `empty unmeasured and single text rows ignore drag`() {
+        nav.start(row.copy(width = 0), 50f) shouldBe null
+        nav.start(row.copy(keys = emptyList<String>()), 50f) shouldBe null
+        CapsuleGesture(SelectorStyle.Tabs).start(row.copy(keys = listOf("a")), 50f) shouldBe null
+        nav.release(row, 0) shouldBe null
     }
 
     @Test
-    fun `rtl mirrors drag slot and hovered index from right to left`() {
-        val width = 300f
-        resolveCapsuleHoveredSlot(280f, width, 3, isRtl = true) shouldBe 0
-        resolveCapsuleHoveredSlot(150f, width, 3, isRtl = true) shouldBe 1
-        resolveCapsuleHoveredSlot(20f, width, 3, isRtl = true) shouldBe 2
-        resolveCapsuleTabIndex(computeCapsuleDragSlotFloat(280f, width, 3, isRtl = true), 3) shouldBe 0
-        resolveCapsuleTabIndex(computeCapsuleDragSlotFloat(20f, width, 3, isRtl = true), 3) shouldBe 2
+    fun `pulse on start and crossings only and clamp outside row`() {
+        val first = nav.start(row, -40f)
+        first shouldBe CapsuleMotion(0f, true)
+        nav.move(row, 75f) shouldBe CapsuleMotion(0.25f, false)
+        nav.move(row, 100f) shouldBe CapsuleMotion(0.5f, true)
+        nav.move(row, 400f) shouldBe CapsuleMotion(2f, true)
+        first?.position shouldBe 0f
+        nav.release(row, 0) shouldBe 2
+    }
+
+    @Test
+    fun `only navigation reselects on release`() {
+        val tabs = CapsuleGesture(SelectorStyle.Tabs)
+        for (gesture in listOf(nav, tabs)) {
+            gesture.start(row, 150f)
+            gesture.release(row, 1) shouldBe if (gesture === nav) 1 else null
+        }
+        tabs.start(row, 150f)
+        tabs.release(row, 0) shouldBe 1
+    }
+
+    @Test
+    fun `cancel and layout changes invalidate the entire gesture`() {
+        nav.start(row, 50f)
+        nav.cancel()
+        nav.release(row, 1) shouldBe null
+        for (changed in listOf(row.copy(width = 200), row.copy(rtl = true), row.copy(keys = row.keys.reversed()))) {
+            nav.start(row, 50f)
+            nav.release(changed, 1) shouldBe null
+            nav.start(row, 50f)
+            nav.move(changed, 150f) shouldBe null
+            nav.move(row, 150f) shouldBe null
+            nav.release(row, 1) shouldBe null
+        }
+    }
+
+    @Test
+    fun `mirrored spring bounds include spacing and edge inset`() {
+        row.bounds(0f, 1f, gap = 6f, inset = 2f) shouldBe (2f to 196f)
+        row.copy(rtl = true).bounds(0f, 1f, gap = 6f, inset = 2f) shouldBe (104f to 298f)
     }
 }
+// KMK <--

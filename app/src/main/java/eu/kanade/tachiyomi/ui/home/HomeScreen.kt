@@ -1,38 +1,25 @@
 package eu.kanade.tachiyomi.ui.home
 
+// KMK -->
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.interaction.InteractionSource
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -40,38 +27,20 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -79,20 +48,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastFilter
 import androidx.compose.ui.util.fastForEach
-import androidx.compose.ui.util.fastForEachIndexed
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.TabNavigator
-import dev.chrisbanes.haze.HazeDefaults
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 import eu.kanade.core.preference.asState
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.presentation.components.CapsuleStyle
+import eu.kanade.presentation.components.FrostedCapsule
+import eu.kanade.presentation.components.SelectorStyle
+import eu.kanade.presentation.components.SpringCapsuleSelector
 import eu.kanade.presentation.home.ContinueReadingBar
 import eu.kanade.presentation.util.Screen
 import eu.kanade.presentation.util.isTabletUi
@@ -117,13 +86,12 @@ import tachiyomi.domain.history.model.ContinueReadingItem
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.LocalBottomBarPadding
-import tachiyomi.presentation.core.components.material.NavigationBar
 import tachiyomi.presentation.core.components.material.NavigationRail
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
-import kotlin.math.roundToInt
+// KMK <--
 
 object HomeScreen : Screen() {
     @Suppress("unused")
@@ -339,6 +307,7 @@ object HomeScreen : Screen() {
         }
     }
 
+    // KMK -->
     @Composable
     private fun MochikuCapsuleBottomBar(
         tabs: List<eu.kanade.presentation.util.Tab>,
@@ -346,18 +315,10 @@ object HomeScreen : Screen() {
         onTabSelected: (eu.kanade.presentation.util.Tab) -> Unit,
         hazeState: HazeState? = null,
     ) {
-        val haptic = LocalHapticFeedback.current
         val colorScheme = MaterialTheme.colorScheme
         val isDarkSurface = colorScheme.surface.luminance() < 0.5f
-        val containerColor = colorScheme.surfaceContainer.copy(alpha = if (isDarkSurface) 0.70f else 0.84f)
         val activeContentColor = if (isDarkSurface) Color.White else colorScheme.primary
         val inactiveContentColor = colorScheme.onSurfaceVariant.copy(alpha = if (isDarkSurface) 0.55f else 0.72f)
-
-        var rowWidthPx by remember { mutableFloatStateOf(0f) }
-        var dragSlotFloat by remember { mutableStateOf<Float?>(null) }
-        var lastHapticSlot by remember { mutableIntStateOf(selectedIndex) }
-        val activeDragSlot = dragSlotFloat?.roundToInt()?.coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
-        val visualSelectedIndex = activeDragSlot ?: selectedIndex
 
         Box(
             modifier = Modifier
@@ -366,139 +327,23 @@ object HomeScreen : Screen() {
                 .padding(horizontal = 24.dp, vertical = 8.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(58.dp)
-                    .shadow(
-                        elevation = 10.dp,
-                        shape = RoundedCornerShape(50),
-                        spotColor = colorScheme.scrim.copy(alpha = 0.35f),
-                        ambientColor = colorScheme.scrim.copy(alpha = 0.20f),
-                    )
-                    .clip(RoundedCornerShape(50))
-                    .then(
-                        if (hazeState != null) {
-                            Modifier.hazeEffect(
-                                state = hazeState,
-                                style = HazeStyle(
-                                    backgroundColor = Color.Transparent,
-                                    tint = HazeDefaults.tint(containerColor),
-                                    blurRadius = 24.dp,
-                                ),
-                            )
-                        } else {
-                            Modifier
-                        },
-                    ),
-                shape = RoundedCornerShape(50),
-                color = if (hazeState != null) Color.Transparent else containerColor,
-                border = BorderStroke(
-                    width = 1.dp,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            if (isDarkSurface) {
-                                Color.White.copy(alpha = 0.22f)
-                            } else {
-                                colorScheme.outlineVariant.copy(alpha = 0.55f)
-                            },
-                            colorScheme.outlineVariant.copy(alpha = if (isDarkSurface) 0.35f else 0.45f),
-                        ),
-                    ),
-                ),
-                tonalElevation = 0.dp,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 6.dp)
-                        .onSizeChanged { rowWidthPx = it.width.toFloat() }
-                        .pointerInput(tabs) {
-                            fun updateSlideFromX(pointerX: Float, forceHaptic: Boolean = false) {
-                                if (rowWidthPx <= 0f || tabs.isEmpty()) return
-                                val slotWidth = rowWidthPx / tabs.size
-                                dragSlotFloat = (pointerX / slotWidth - 0.5f).coerceIn(0f, (tabs.size - 1).toFloat())
-                                val hoveredSlot = (pointerX / slotWidth).toInt().coerceIn(0, tabs.lastIndex)
-                                if (forceHaptic || hoveredSlot != lastHapticSlot) {
-                                    lastHapticSlot = hoveredSlot
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                }
-                            }
-                            detectHorizontalDragGestures(
-                                onDragStart = { offset ->
-                                    updateSlideFromX(offset.x, forceHaptic = true)
-                                },
-                                onHorizontalDrag = { change, _ ->
-                                    change.consume()
-                                    updateSlideFromX(change.position.x)
-                                },
-                                onDragEnd = {
-                                    val target = dragSlotFloat?.roundToInt()?.coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
-                                    dragSlotFloat = null
-                                    if (target != null && target in tabs.indices) {
-                                        onTabSelected(tabs[target])
-                                    }
-                                },
-                                onDragCancel = {
-                                    dragSlotFloat = null
-                                },
-                            )
-                        }
-                        .capsuleNavHighlight(
-                            selectedIndex = selectedIndex,
-                            tabCount = tabs.size,
-                            dragIndex = dragSlotFloat,
-                            isDarkSurface = isDarkSurface,
-                            lightAccentColor = colorScheme.primary,
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    tabs.fastForEachIndexed { index, tab ->
-                        val isSelected = index == visualSelectedIndex
-                        val interactionSource = remember { MutableInteractionSource() }
-                        val iconScale by animateFloatAsState(
-                            targetValue = if (isSelected && dragSlotFloat != null) {
-                                1.18f
-                            } else if (isSelected) {
-                                1.08f
-                            } else {
-                                1f
-                            },
-                            animationSpec = spring(dampingRatio = 0.7f, stiffness = 600f),
-                            label = "tabScale",
-                        )
-
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(50))
-                                .graphicsLayer {
-                                    scaleX = iconScale
-                                    scaleY = iconScale
-                                }
-                                .pressBounce(interactionSource, pressedScale = 0.86f)
-                                .clickable(
-                                    interactionSource = interactionSource,
-                                    indication = null,
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onTabSelected(tab)
-                                    },
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            CompositionLocalProvider(
-                                LocalContentColor provides if (isSelected) activeContentColor else inactiveContentColor,
-                            ) {
-                                NavigationIconItem(tab)
-                            }
-                        }
+            FrostedCapsule(hazeState, CapsuleStyle.Navigation) {
+                SpringCapsuleSelector(
+                    items = tabs,
+                    selectedIndex = selectedIndex,
+                    onSelect = { onTabSelected(tabs[it]) },
+                    style = SelectorStyle.Navigation,
+                ) { tab, _, selected ->
+                    CompositionLocalProvider(
+                        LocalContentColor provides if (selected) activeContentColor else inactiveContentColor,
+                    ) {
+                        NavigationIconItem(tab)
                     }
                 }
             }
         }
     }
+    // KMK <--
 
     @Composable
     private fun RowScope.NavigationBarItem(
@@ -647,150 +492,5 @@ object HomeScreen : Screen() {
             val toMangadexSettings: Boolean = false,
             // KMK <--
         ) : Tab
-    }
-}
-
-private val NavHighlightLead = spring<Float>(dampingRatio = 0.82f, stiffness = 700f)
-private val NavHighlightTrail = spring<Float>(dampingRatio = 0.82f, stiffness = 320f)
-private val NavHighlightInset = 6.dp
-private val NavHighlightGap = 4.dp
-
-internal data class CapsuleNavHighlightColors(
-    val fill: Color,
-    val borderTop: Color,
-    val borderBottom: Color,
-)
-
-internal fun resolveCapsuleNavHighlightColors(
-    isDarkSurface: Boolean,
-    lightAccentColor: Color,
-    isDragging: Boolean,
-    alpha: Float = 1f,
-): CapsuleNavHighlightColors = if (isDarkSurface) {
-    CapsuleNavHighlightColors(
-        fill = Color.White.copy(alpha = (if (isDragging) 0.18f else 0.13f) * alpha),
-        borderTop = Color.White.copy(alpha = (if (isDragging) 0.45f else 0.32f) * alpha),
-        borderBottom = Color.White.copy(alpha = 0.10f * alpha),
-    )
-} else {
-    CapsuleNavHighlightColors(
-        fill = lightAccentColor.copy(alpha = (if (isDragging) 0.18f else 0.12f) * alpha),
-        borderTop = lightAccentColor.copy(alpha = (if (isDragging) 0.40f else 0.26f) * alpha),
-        borderBottom = lightAccentColor.copy(alpha = 0.12f * alpha),
-    )
-}
-
-@Composable
-internal fun Modifier.capsuleNavHighlight(
-    selectedIndex: Int,
-    tabCount: Int,
-    dragIndex: Float? = null,
-    isDarkSurface: Boolean = true,
-    lightAccentColor: Color = Color.Black,
-): Modifier {
-    val start = remember { Animatable(selectedIndex.coerceAtLeast(0).toFloat()) }
-    val end = remember { Animatable(selectedIndex.coerceAtLeast(0).toFloat()) }
-    val shown = remember { Animatable(if (selectedIndex >= 0) 1f else 0f) }
-    val dragInsetBoost by animateFloatAsState(
-        targetValue = if (dragIndex != null) 3.5f else 0f,
-        animationSpec = spring(dampingRatio = 0.7f, stiffness = 500f),
-        label = "dragInsetBoost",
-    )
-
-    LaunchedEffect(selectedIndex, dragIndex) {
-        if (dragIndex != null) {
-            shown.snapTo(1f)
-            start.snapTo(dragIndex)
-            end.snapTo(dragIndex)
-            return@LaunchedEffect
-        }
-        if (selectedIndex < 0) {
-            shown.animateTo(0f, tween(200))
-            return@LaunchedEffect
-        }
-        val target = selectedIndex.toFloat()
-        if (shown.value == 0f) {
-            start.snapTo(target)
-            end.snapTo(target)
-        }
-        launch { shown.animateTo(1f, tween(200)) }
-        val movingRight = target > (start.value + end.value) / 2f
-        launch { start.animateTo(target, if (movingRight) NavHighlightTrail else NavHighlightLead) }
-        end.animateTo(target, if (movingRight) NavHighlightLead else NavHighlightTrail)
-    }
-
-    return drawBehind {
-        val alpha = shown.value
-        if (alpha <= 0f || tabCount == 0) return@drawBehind
-        val slot = size.width / tabCount
-        val halfGap = NavHighlightGap.toPx() / 2f
-        val inset = (NavHighlightInset - dragInsetBoost.dp).coerceAtLeast(2.dp).toPx()
-        val left = start.value * slot + halfGap
-        val right = (end.value + 1f) * slot - halfGap
-        val height = size.height - inset * 2f
-        val radius = CornerRadius(height / 2f)
-        val rectTopLeft = Offset(left, inset)
-        val rectSize = Size(right - left, height)
-
-        val isDragging = dragIndex != null
-        val highlightColors = resolveCapsuleNavHighlightColors(
-            isDarkSurface = isDarkSurface,
-            lightAccentColor = lightAccentColor,
-            isDragging = isDragging,
-            alpha = alpha,
-        )
-        drawRoundRect(
-            color = highlightColors.fill,
-            topLeft = rectTopLeft,
-            size = rectSize,
-            cornerRadius = radius,
-        )
-
-        drawRoundRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    highlightColors.borderTop,
-                    highlightColors.borderBottom,
-                ),
-                startY = inset,
-                endY = inset + height,
-            ),
-            topLeft = rectTopLeft,
-            size = rectSize,
-            cornerRadius = radius,
-            style = Stroke(width = 1.dp.toPx()),
-        )
-    }
-}
-
-@Composable
-internal fun Modifier.pressBounce(
-    interactionSource: InteractionSource,
-    pressedScale: Float = 0.86f,
-): Modifier {
-    val scale = remember { Animatable(1f) }
-    LaunchedEffect(interactionSource, pressedScale) {
-        var pressed = 0
-        interactionSource.interactions.collect { interaction ->
-            when (interaction) {
-                is PressInteraction.Press -> {
-                    pressed++
-                    launch { scale.animateTo(pressedScale, spring(dampingRatio = 1f, stiffness = 1600f)) }
-                }
-                is PressInteraction.Release, is PressInteraction.Cancel -> {
-                    pressed = (pressed - 1).coerceAtLeast(0)
-                    if (pressed == 0) {
-                        launch {
-                            if (scale.value > pressedScale + 0.03f) scale.animateTo(pressedScale, tween(70))
-                            scale.animateTo(1f, spring(dampingRatio = 0.38f, stiffness = 520f))
-                        }
-                    }
-                }
-            }
-        }
-    }
-    return graphicsLayer {
-        scaleX = scale.value
-        scaleY = scale.value
     }
 }
