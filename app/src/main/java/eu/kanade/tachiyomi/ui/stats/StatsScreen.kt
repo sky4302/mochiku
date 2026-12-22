@@ -63,6 +63,9 @@ class StatsScreen : Screen() {
             StatsScreenContent(
                 state = successState,
                 paddingValues = paddingValues,
+                // KMK -->
+                loadGridLibrary = screenModel::loadGridLibrary,
+                // KMK <--
             )
 
             // KMK -->

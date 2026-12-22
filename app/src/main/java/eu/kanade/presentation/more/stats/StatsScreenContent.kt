@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.more.stats.components.MangaGridSlot
 import eu.kanade.presentation.more.stats.components.MochikuRecapSection
 import eu.kanade.presentation.more.stats.components.PAGE_STAMPS
 import eu.kanade.presentation.more.stats.components.PassportStampsSection
@@ -40,6 +41,9 @@ import kotlin.time.toDuration
 fun StatsScreenContent(
     state: StatsScreenState.Success,
     paddingValues: PaddingValues,
+    // KMK -->
+    loadGridLibrary: suspend () -> List<MangaGridSlot>,
+    // KMK <--
 ) {
     val none = stringResource(MR.strings.none)
     val context = LocalContext.current
@@ -62,6 +66,7 @@ fun StatsScreenContent(
                 totalChaptersRead = state.chapters.readChapterCount,
                 libraryCount = state.overview.libraryMangaCount,
                 // KMK -->
+                loadGridLibrary = loadGridLibrary,
                 passportStamps = state.passportStamps,
                 externalSharePage = requestedSharePage,
                 onExternalShareHandled = { requestedSharePage = null },

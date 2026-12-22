@@ -6,11 +6,15 @@ import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import eu.kanade.core.util.fastCountNot
 import eu.kanade.presentation.more.stats.StatsScreenState
+import eu.kanade.presentation.more.stats.components.MangaGridSlot
+import eu.kanade.presentation.more.stats.components.toGridSlot
 import eu.kanade.presentation.more.stats.data.StatsData
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.model.SManga
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -19,6 +23,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 import tachiyomi.domain.history.interactor.GetPassportStamps
 import tachiyomi.domain.history.interactor.GetTotalReadDuration
 import tachiyomi.domain.library.model.LibraryManga
@@ -48,6 +53,24 @@ class StatsScreenModel(
     private val getPassportStamps: GetPassportStamps = Injekt.get(),
     // KMK <--
 ) : StateScreenModel<StatsScreenState>(StatsScreenState.Loading) {
+
+    // KMK -->
+    suspend fun loadGridLibrary(): List<MangaGridSlot> = withContext(Dispatchers.IO) {
+        try {
+            getLibraryManga.await()
+                .sortedWith(
+                    compareByDescending<LibraryManga> { it.readCount }
+                        .thenByDescending { it.lastRead }
+                        .thenBy { it.manga.title },
+                )
+                .map { it.toGridSlot() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+    // KMK <--
 
     private val loggedInTrackers by lazy { trackerManager.loggedInTrackers() }
 

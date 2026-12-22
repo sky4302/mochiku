@@ -71,6 +71,7 @@ fun MochikuRecapSection(
     totalChaptersRead: Int,
     libraryCount: Int,
     // KMK -->
+    loadGridLibrary: suspend () -> List<MangaGridSlot>,
     passportStamps: List<StampState> = emptyList(),
     externalSharePage: Int? = null,
     onExternalShareHandled: () -> Unit = {},
@@ -500,6 +501,7 @@ fun MochikuRecapSection(
     if (showGridDialog) {
         MangaGridDialog(
             initialCandidates = recapData?.gridSeedCandidates.orEmpty(),
+            loadGridLibrary = loadGridLibrary,
             username = username,
             onDismissRequest = { showGridDialog = false },
         )

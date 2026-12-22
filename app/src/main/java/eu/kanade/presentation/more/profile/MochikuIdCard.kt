@@ -67,7 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
-import coil3.request.allowHardware
+import eu.kanade.presentation.components.forExport
 import eu.kanade.presentation.more.stats.components.PassportStampBadge
 import tachiyomi.domain.history.model.StampState
 
@@ -198,7 +198,9 @@ internal fun MochikuIdCardFrontContent(
                                     .apply {
                                         if (disableHardwareBitmap) {
                                             size(720)
-                                            allowHardware(false)
+                                            // KMK -->
+                                            forExport()
+                                            // KMK <--
                                         }
                                     }
                                     .build()

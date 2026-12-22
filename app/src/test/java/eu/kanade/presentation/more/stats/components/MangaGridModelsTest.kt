@@ -119,13 +119,6 @@ class MangaGridModelsTest {
     }
 
     @Test
-    fun `buildGridFilename handles ascii and empty cjk slugs safely`() {
-        buildGridFilename("MY TOP 9 MANGA!", 12345L) shouldBe "mochiku-3x3-my-top-9-manga-12345"
-        buildGridFilename("漫画ベスト９", 12345L) shouldBe "mochiku-3x3-12345"
-        buildGridFilename("   ", 99L) shouldBe "mochiku-3x3-99"
-    }
-
-    @Test
     fun `GridAspectRatio uses high-resolution 1440px export targets`() {
         GridAspectRatio.SQUARE_1_1.widthPx shouldBe 1440
         GridAspectRatio.SQUARE_1_1.heightPx shouldBe 1440

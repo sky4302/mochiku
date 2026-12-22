@@ -1,5 +1,8 @@
 package eu.kanade.presentation.more.stats.components
 
+import androidx.compose.ui.unit.IntSize
+import eu.kanade.presentation.components.ExportSnapshot
+import eu.kanade.presentation.components.exportSlug
 import eu.kanade.presentation.more.profile.MochikuMangaStat
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.domain.manga.model.MangaCover
@@ -106,18 +109,10 @@ internal fun resolveEffectiveRatioForLayout(
     }
 }
 
-private val FILENAME_UNSAFE_REGEX = Regex("[^a-z0-9]+")
-
-internal fun buildGridFilename(title: String, timestampMs: Long): String {
-    val slug = title
-        .lowercase()
-        .replace(FILENAME_UNSAFE_REGEX, "-")
-        .trim('-')
-        .take(28)
-        .trimEnd('-')
-    return if (slug.isEmpty()) {
-        "mochiku-3x3-$timestampMs"
-    } else {
-        "mochiku-3x3-$slug-$timestampMs"
-    }
+// KMK -->
+internal fun gridExportSnapshot(title: String, ratio: GridAspectRatio): ExportSnapshot {
+    val slug = exportSlug(title, 28)
+    val prefix = if (slug.isEmpty()) "mochiku-3x3" else "mochiku-3x3-$slug"
+    return ExportSnapshot(IntSize(ratio.widthPx, ratio.heightPx), "Grids", prefix)
 }
+// KMK <--

@@ -1,5 +1,8 @@
 package eu.kanade.presentation.reader.print
 
+import androidx.compose.ui.unit.IntSize
+import eu.kanade.presentation.components.ExportSnapshot
+import eu.kanade.presentation.components.exportSlug
 import kotlin.math.roundToInt
 
 enum class PanelPrintStyle {
@@ -418,21 +421,16 @@ internal fun formatPrintReference(
     return if (parts.isEmpty()) "MOCHIKU PRINT" else parts.joinToString(" · ")
 }
 
-private val PRINT_SLUG_REGEX = Regex("[^a-z0-9]+")
-
-internal fun buildPanelPrintFilename(
+// KMK -->
+internal fun printExportSnapshot(
     mangaTitle: String,
     pageLabel: String,
     hideChapter: Boolean,
-    timestampMs: Long,
-): String {
-    val rawTitle = mangaTitle.lowercase().replace(PRINT_SLUG_REGEX, "-").trim('-').take(24).trimEnd('-')
-    val rawPage = if (hideChapter) {
-        ""
-    } else {
-        pageLabel.lowercase().replace(PRINT_SLUG_REGEX, "-").trim('-').take(12).trimEnd('-')
-    }
-    return listOf("mochiku-print", rawTitle, rawPage, timestampMs.toString())
-        .filter { it.isNotEmpty() }
-        .joinToString("-")
+    ratio: PanelPrintRatio,
+): ExportSnapshot {
+    val title = exportSlug(mangaTitle, 24)
+    val page = if (hideChapter) "" else exportSlug(pageLabel, 12)
+    val prefix = listOf("mochiku-print", title, page).filter { it.isNotEmpty() }.joinToString("-")
+    return ExportSnapshot(IntSize(ratio.widthPx, ratio.heightPx), "Prints", prefix)
 }
+// KMK <--

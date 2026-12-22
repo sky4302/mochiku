@@ -121,30 +121,6 @@ class PanelPrintModelsTest {
     }
 
     @Test
-    fun `buildPanelPrintFilename omits spoiler chapter info when hidden and handles cjk safely`() {
-        buildPanelPrintFilename(
-            mangaTitle = "Witch Hat Atelier",
-            pageLabel = "P. 14",
-            hideChapter = false,
-            timestampMs = 1000L,
-        ) shouldBe "mochiku-print-witch-hat-atelier-p-14-1000"
-
-        buildPanelPrintFilename(
-            mangaTitle = "Witch Hat Atelier",
-            pageLabel = "P. 14-15",
-            hideChapter = true,
-            timestampMs = 1000L,
-        ) shouldBe "mochiku-print-witch-hat-atelier-1000"
-
-        buildPanelPrintFilename(
-            mangaTitle = "とんがり帽子のアトリエ",
-            pageLabel = "P. 1",
-            hideChapter = true,
-            timestampMs = 55L,
-        ) shouldBe "mochiku-print-55"
-    }
-
-    @Test
     fun `PanelPrintRatio targets high-resolution 1440px export dimensions`() {
         PanelPrintRatio.FEED_4_5.widthPx shouldBe 1440
         PanelPrintRatio.FEED_4_5.heightPx shouldBe 1800

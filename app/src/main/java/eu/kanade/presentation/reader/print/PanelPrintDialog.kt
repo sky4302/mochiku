@@ -1,16 +1,12 @@
 package eu.kanade.presentation.reader.print
 
-import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,10 +19,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,24 +29,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.RestartAlt
-import androidx.compose.material.icons.outlined.Save
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -93,35 +80,53 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.palette.graphics.Palette
 import coil3.asDrawable
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
-import coil3.request.allowHardware
+import eu.kanade.presentation.components.ExportSnapshot
+import eu.kanade.presentation.components.Studio
+import eu.kanade.presentation.components.StudioScaffold
+import eu.kanade.presentation.components.StudioTabs
+import eu.kanade.presentation.components.forExport
 import eu.kanade.presentation.components.mochikuCardBorderStroke
 import eu.kanade.presentation.components.mochikuFilterChipColors
 import eu.kanade.presentation.components.recordHighResExport
 import eu.kanade.presentation.components.rememberHighResExportController
-import eu.kanade.presentation.components.saveBitmapToPicturesSubfolder
-import eu.kanade.presentation.components.shareBitmapPng
+import eu.kanade.presentation.components.softwareBitmap
+import eu.kanade.presentation.components.studioPalette
 import eu.kanade.presentation.more.profile.mochikuDotColor
 import eu.kanade.presentation.more.profile.mochikuDotMatrix
 import eu.kanade.tachiyomi.util.system.getBitmapOrNull
-import eu.kanade.tachiyomi.util.system.toast
-import exh.log.xLogE
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import tachiyomi.decoder.ImageDecoder
-import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
 import java.util.Locale
 
 private val DEFAULT_PRINT_TINT = Color(0xFF282038) to Color(0xFF152033)
+
+// KMK -->
+// A decoder may deliver a newer preview during an export. Never write the old one back.
+internal class PanelArtwork<T : Any> {
+    var preview by mutableStateOf<T?>(null)
+    private var temporary by mutableStateOf<T?>(null)
+
+    val displayed: T?
+        get() = temporary ?: preview
+
+    suspend fun <R> capture(upgraded: T?, render: suspend () -> R): R {
+        temporary = upgraded
+        try {
+            return render()
+        } finally {
+            temporary = null
+        }
+    }
+}
+// KMK <--
 
 private data class DecodedArtworkTile(
     val imageBitmap: ImageBitmap,
@@ -137,6 +142,7 @@ private data class DecodedArtworkWindow(
     val totalSourceHeightPx: Int = tiles.sumOf { it.sourceHeightPx }.coerceAtLeast(1)
 }
 
+// KMK -->
 @Composable
 fun PanelPrintDialog(
     imageUri: Uri,
@@ -156,7 +162,6 @@ fun PanelPrintDialog(
     var hideChapter by remember { mutableStateOf(false) }
     var activeTab by remember { mutableIntStateOf(0) }
     var tintColors by remember { mutableStateOf(DEFAULT_PRINT_TINT) }
-    var isExporting by remember { mutableStateOf(false) }
 
     var windowSpec by remember(imageUri) {
         mutableStateOf(computeChapterWindow(1, 1, initialFocusYFraction))
@@ -165,7 +170,8 @@ fun PanelPrintDialog(
     var viewportSize by remember(imageUri) { mutableStateOf(IntSize.Zero) }
     var hasInitializedCrop by remember(imageUri) { mutableStateOf(false) }
     var hasAutoOpenedCropTab by remember(imageUri) { mutableStateOf(false) }
-    var decodedWindow by remember(imageUri) { mutableStateOf<DecodedArtworkWindow?>(null) }
+    val artwork = remember(imageUri) { PanelArtwork<DecodedArtworkWindow>() }
+    var fallbackReady by remember(imageUri) { mutableStateOf(false) }
     var useCoilFallback by remember(imageUri) { mutableStateOf(false) }
     var previewSampleMultiplier by remember(imageUri) { mutableIntStateOf(1) }
     var sliderChapterFraction by remember(imageUri) { mutableFloatStateOf(0f) }
@@ -254,7 +260,7 @@ fun PanelPrintDialog(
             )
         }
         if (loaded != null) {
-            decodedWindow = loaded
+            artwork.preview = loaded
             pendingStepCrop
                 ?.takeIf { it.first == loaded.windowSpec }
                 ?.let { (_, nextCrop) ->
@@ -263,16 +269,17 @@ fun PanelPrintDialog(
                 }
             loaded.tintBitmap?.let { bmp ->
                 scope.launch(Dispatchers.Default) {
-                    extractPrintTintPalette(bmp)?.let { tintColors = it }
+                    bmp.studioPalette(0.4f)?.let { tintColors = it }
                 }
             }
         } else {
+            artwork.preview = null
             useCoilFallback = true
         }
     }
 
     val resetCropAction: () -> Unit = {
-        val activeWindow = decodedWindow?.windowSpec ?: windowSpec
+        val activeWindow = artwork.preview?.windowSpec ?: windowSpec
         crop = if (activeWindow.isWindowedChapter) {
             PanelCropState.clamped(
                 zoom = PanelCropState.MIN_ZOOM,
@@ -292,7 +299,7 @@ fun PanelPrintDialog(
     }
 
     val stepChapterAction: (Int) -> Unit = { direction ->
-        val baseWindow = decodedWindow?.windowSpec ?: windowSpec
+        val baseWindow = artwork.preview?.windowSpec ?: windowSpec
         val (nextWindow, nextCrop) = stepChapterWindow(
             windowSpec = baseWindow,
             crop = crop,
@@ -316,13 +323,12 @@ fun PanelPrintDialog(
 
     val exportController = rememberHighResExportController()
 
-    val captureHighResPrint: suspend () -> Bitmap = {
-        val activeWin = decodedWindow?.windowSpec ?: windowSpec
+    val captureHighResPrint: suspend (ExportSnapshot) -> Bitmap = { snapshot ->
+        val activeWin = artwork.preview?.windowSpec ?: windowSpec
         val previewSample = calculateArtworkSampleSize(
             imageWidth = activeWin.imageWidth,
             maxWidthPx = PanelCropState.MAX_ARTWORK_WIDTH_PX,
         )
-        val previousWindow = decodedWindow
         var upgradedWindow: DecodedArtworkWindow? = null
         if (!useCoilFallback && previewSample > 1) {
             upgradedWindow = withContext(Dispatchers.IO) {
@@ -334,379 +340,166 @@ fun PanelPrintDialog(
                     maxWidthPx = PanelCropState.EXPORT_MAX_ARTWORK_WIDTH_PX,
                 )
             }
-            if (upgradedWindow != null) {
-                decodedWindow = upgradedWindow
-                withFrameNanos { }
-            }
         }
-        try {
-            exportController.captureBitmap(ratio.widthPx, ratio.heightPx)
-        } finally {
-            if (upgradedWindow != null && previousWindow != null) {
-                decodedWindow = previousWindow
-            }
+        artwork.capture(upgradedWindow) {
+            if (upgradedWindow != null) withFrameNanos { }
+            exportController.captureBitmap(snapshot)
         }
     }
 
-    val performSave: () -> Unit = {
-        if (!isExporting) {
-            isExporting = true
-            scope.launch {
-                try {
-                    val bitmap = captureHighResPrint()
-                    saveBitmapToPicturesSubfolder(
-                        bitmap = bitmap,
-                        fileName = buildPanelPrintFilename(
-                            mangaTitle = metadata.mangaTitle,
-                            pageLabel = metadata.pageLabel,
-                            hideChapter = hideChapter,
-                            timestampMs = System.currentTimeMillis(),
-                        ),
-                        subfolder = "Prints",
-                    )
-                    context.toast(KMR.strings.print_saved_gallery)
-                } catch (e: Exception) {
-                    xLogE("Failed to save panel print", e)
-                    context.toast(KMR.strings.print_export_failed)
-                } finally {
-                    isExporting = false
-                }
-            }
-        }
-    }
+    val activeDisplayWindow = artwork.preview?.windowSpec ?: windowSpec
+    val activeCropBounds = computeCropBounds(
+        imageAspect = activeDisplayWindow.sliceAspect,
+        frameAspect = frameAspect,
+        zoom = crop.zoom,
+        fillFrame = crop.fillFrame,
+    )
 
-    val savePermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (granted) performSave()
-    }
-
-    val onSaveClick: () -> Unit = {
-        val needsLegacyStoragePermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
-            context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
-            PackageManager.PERMISSION_DENIED
-        if (needsLegacyStoragePermission) {
-            savePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-        } else {
-            performSave()
-        }
-    }
-
-    val onShareClick: () -> Unit = {
-        if (!isExporting) {
-            isExporting = true
-            scope.launch {
-                try {
-                    val bitmap = captureHighResPrint()
-                    shareBitmapPng(
-                        context = context,
-                        bitmap = bitmap,
-                        fileName = buildPanelPrintFilename(
-                            mangaTitle = metadata.mangaTitle,
-                            pageLabel = metadata.pageLabel,
-                            hideChapter = hideChapter,
-                            timestampMs = System.currentTimeMillis(),
-                        ),
-                    )
-                } catch (e: Exception) {
-                    xLogE("Failed to share panel print", e)
-                    context.toast(KMR.strings.print_export_failed)
-                } finally {
-                    isExporting = false
-                }
-            }
-        }
-    }
-
-    Dialog(
-        onDismissRequest = onDismissRequest,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-        ),
+    val artworkReady = if (useCoilFallback) fallbackReady else artwork.preview?.windowSpec == windowSpec
+    val visibleTint = if (finish == PanelPrintFinish.AUTO_TINT) tintColors else null
+    val preview = remember(
+        imageUri, metadata, style, finish, ratio, crop, quote, hideChapter, activeDisplayWindow,
+        useCoilFallback, visibleTint, artworkReady, isScrubbingChapter, artwork.preview,
     ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = colors.background,
-            contentColor = colors.onBackground,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.systemBars)
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        IconButton(onClick = onDismissRequest) {
-                            Icon(
-                                imageVector = Icons.Outlined.Close,
-                                contentDescription = stringResource(MR.strings.action_close),
-                            )
-                        }
-                        Text(
-                            text = stringResource(KMR.strings.print_studio_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        IconButton(onClick = resetCropAction) {
-                            Icon(
-                                imageVector = Icons.Outlined.RestartAlt,
-                                contentDescription = stringResource(KMR.strings.print_crop_reset),
-                                tint = colors.onSurfaceVariant,
-                            )
-                        }
-                        Button(
-                            onClick = onSaveClick,
-                            enabled = !isExporting,
-                            shape = CircleShape,
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                            modifier = Modifier.height(34.dp),
-                        ) {
-                            Text(
-                                text = stringResource(MR.strings.action_save),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                    }
-                }
-
-                val activeDisplayWindow = decodedWindow?.windowSpec ?: windowSpec
-                val activeCropBounds = computeCropBounds(
-                    imageAspect = activeDisplayWindow.sliceAspect,
-                    frameAspect = frameAspect,
-                    zoom = crop.zoom,
-                    fillFrame = crop.fillFrame,
+        if (!artworkReady || isScrubbingChapter) {
+            null
+        } else {
+            printExportSnapshot(metadata.mangaTitle, metadata.pageLabel, hideChapter, ratio)
+        }
+    }
+    StudioScaffold(
+        studio = Studio.Print,
+        onDismissRequest = onDismissRequest,
+        preview = preview,
+        capture = captureHighResPrint,
+        headerActions = {
+            IconButton(onClick = resetCropAction) {
+                Icon(
+                    imageVector = Icons.Outlined.RestartAlt,
+                    contentDescription = stringResource(KMR.strings.print_crop_reset),
+                    tint = colors.onSurfaceVariant,
                 )
-
-                // Live Framing Canvas
-                BoxWithConstraints(
+            }
+        },
+        controls = {
+            StudioTabs(
+                labels = listOf(
+                    stringResource(KMR.strings.print_tab_frame),
+                    stringResource(KMR.strings.print_tab_crop),
+                    stringResource(KMR.strings.print_tab_caption),
+                ),
+                active = activeTab,
+                onSelect = { activeTab = it },
+            )
+            when (activeTab) {
+                0 -> PrintFrameControlsTab(
+                    style = style,
+                    finish = finish,
+                    ratio = ratio,
+                    onSelectStyle = { style = it },
+                    onSelectFinish = { finish = it },
+                    onSelectRatio = { ratio = it },
+                )
+                1 -> PrintCropControlsTab(
+                    crop = crop,
+                    windowSpec = activeDisplayWindow,
+                    cropBounds = activeCropBounds,
+                    sliceAspect = activeDisplayWindow.sliceAspect,
+                    frameAspect = frameAspect,
+                    chapterSliderFraction = sliderChapterFraction,
+                    isScrubbingChapter = isScrubbingChapter,
+                    onFillChange = {
+                        crop = crop.withFillFrame(it, activeDisplayWindow.sliceAspect, frameAspect)
+                    },
+                    onZoomChange = {
+                        crop = crop.withZoom(it, activeDisplayWindow.sliceAspect, frameAspect)
+                    },
+                    onScrollChange = { frac ->
+                        crop = crop.withVerticalScrollFraction(
+                            frac,
+                            activeDisplayWindow.sliceAspect,
+                            frameAspect,
+                        )
+                    },
+                    onChapterScrub = { frac ->
+                        isScrubbingChapter = true
+                        sliderChapterFraction = frac
+                    },
+                    onChapterScrubFinished = finishChapterScrubAction,
+                    onStepChapter = stepChapterAction,
+                    onResetCrop = resetCropAction,
+                )
+                else -> PrintCaptionControlsTab(
+                    quote = quote,
+                    hideChapter = hideChapter,
+                    onQuoteChange = { quote = it.take(80) },
+                    onToggleHideChapter = { hideChapter = !hideChapter },
+                )
+            }
+        },
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            val fittedWidth = min(maxWidth, maxHeight * ratio.ratio)
+            Box(
+                modifier = Modifier
+                    .width(fittedWidth)
+                    .aspectRatio(ratio.ratio)
+                    .clip(RoundedCornerShape(14.dp))
+                    .border(mochikuCardBorderStroke(), RoundedCornerShape(14.dp)),
+            ) {
+                Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center,
+                        .fillMaxSize()
+                        .recordHighResExport(exportController, preview),
                 ) {
-                    val fittedWidth = min(maxWidth, maxHeight * ratio.ratio)
-                    Box(
-                        modifier = Modifier
-                            .width(fittedWidth)
-                            .aspectRatio(ratio.ratio)
-                            .clip(RoundedCornerShape(14.dp))
-                            .border(mochikuCardBorderStroke(), RoundedCornerShape(14.dp)),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .recordHighResExport(exportController),
-                        ) {
-                            PanelPrintExportCanvas(
-                                imageUri = imageUri,
-                                metadata = metadata,
-                                style = style,
-                                finish = finish,
-                                crop = crop,
-                                displayWindow = activeDisplayWindow,
-                                decodedWindow = decodedWindow,
-                                useCoilFallback = useCoilFallback,
-                                dimsReady = dimsReady,
-                                quote = quote,
-                                hideChapter = hideChapter,
-                                tintColors = tintColors,
-                                onViewportMeasured = { size -> viewportSize = size },
-                                onCropChange = { crop = it },
-                                onResetCrop = resetCropAction,
-                                onFallbackBitmapReady = { bmp ->
-                                    if (windowSpec.imageWidth <= 1 && bmp.width > 0 && bmp.height > 0) {
-                                        val fallbackWin = computeChapterWindow(
-                                            imageWidth = bmp.width,
-                                            imageHeight = bmp.height,
-                                            focusYFraction = initialFocusYFraction,
-                                        )
-                                        windowSpec = fallbackWin
-                                        sliderChapterFraction = fallbackWin.startFraction
-                                        if (!hasInitializedCrop && viewportSize.width > 1 && viewportSize.height > 1) {
-                                            crop = initialCropForSlice(fallbackWin, initialFocusYFraction, frameAspect)
-                                            hasInitializedCrop = true
-                                        }
-                                    }
-                                    scope.launch(Dispatchers.Default) {
-                                        extractPrintTintPalette(bmp)?.let { tintColors = it }
-                                    }
-                                },
-                            )
-                        }
-                    }
-                }
-
-                // Controls Dock
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.surfaceContainerLow,
-                    border = mochikuCardBorderStroke(),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            listOf(
-                                0 to stringResource(KMR.strings.print_tab_frame),
-                                1 to stringResource(KMR.strings.print_tab_crop),
-                                2 to stringResource(KMR.strings.print_tab_caption),
-                            ).forEach { (tabIdx, label) ->
-                                val selected = activeTab == tabIdx
-                                Surface(
-                                    onClick = { activeTab = tabIdx },
-                                    modifier = Modifier.weight(1f),
-                                    shape = CircleShape,
-                                    color = if (selected) colors.surfaceContainerHigh else Color.Transparent,
-                                    border = if (selected) mochikuCardBorderStroke() else null,
-                                ) {
-                                    Box(
-                                        modifier = Modifier.padding(vertical = 7.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            text = label,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (selected) colors.onSurface else colors.onSurfaceVariant,
-                                        )
-                                    }
+                    PanelPrintExportCanvas(
+                        imageUri = imageUri,
+                        metadata = metadata,
+                        style = style,
+                        finish = finish,
+                        crop = crop,
+                        displayWindow = activeDisplayWindow,
+                        decodedWindow = artwork.displayed,
+                        useCoilFallback = useCoilFallback,
+                        dimsReady = dimsReady,
+                        quote = quote,
+                        hideChapter = hideChapter,
+                        tintColors = tintColors,
+                        onViewportMeasured = { size -> viewportSize = size },
+                        onCropChange = { crop = it },
+                        onResetCrop = resetCropAction,
+                        onFallbackBitmapReady = { bmp ->
+                            fallbackReady = true
+                            if (windowSpec.imageWidth <= 1 && bmp.width > 0 && bmp.height > 0) {
+                                val fallbackWin = computeChapterWindow(
+                                    imageWidth = bmp.width,
+                                    imageHeight = bmp.height,
+                                    focusYFraction = initialFocusYFraction,
+                                )
+                                windowSpec = fallbackWin
+                                sliderChapterFraction = fallbackWin.startFraction
+                                if (!hasInitializedCrop && viewportSize.width > 1 && viewportSize.height > 1) {
+                                    crop = initialCropForSlice(fallbackWin, initialFocusYFraction, frameAspect)
+                                    hasInitializedCrop = true
                                 }
                             }
-                        }
-
-                        when (activeTab) {
-                            0 -> PrintFrameControlsTab(
-                                style = style,
-                                finish = finish,
-                                ratio = ratio,
-                                onSelectStyle = { style = it },
-                                onSelectFinish = { finish = it },
-                                onSelectRatio = { ratio = it },
-                            )
-                            1 -> PrintCropControlsTab(
-                                crop = crop,
-                                windowSpec = activeDisplayWindow,
-                                cropBounds = activeCropBounds,
-                                sliceAspect = activeDisplayWindow.sliceAspect,
-                                frameAspect = frameAspect,
-                                chapterSliderFraction = sliderChapterFraction,
-                                isScrubbingChapter = isScrubbingChapter,
-                                onFillChange = {
-                                    crop = crop.withFillFrame(it, activeDisplayWindow.sliceAspect, frameAspect)
-                                },
-                                onZoomChange = {
-                                    crop = crop.withZoom(it, activeDisplayWindow.sliceAspect, frameAspect)
-                                },
-                                onScrollChange = { frac ->
-                                    crop = crop.withVerticalScrollFraction(
-                                        frac,
-                                        activeDisplayWindow.sliceAspect,
-                                        frameAspect,
-                                    )
-                                },
-                                onChapterScrub = { frac ->
-                                    isScrubbingChapter = true
-                                    sliderChapterFraction = frac
-                                },
-                                onChapterScrubFinished = finishChapterScrubAction,
-                                onStepChapter = stepChapterAction,
-                                onResetCrop = resetCropAction,
-                            )
-                            else -> PrintCaptionControlsTab(
-                                quote = quote,
-                                hideChapter = hideChapter,
-                                onQuoteChange = { quote = it.take(80) },
-                                onToggleHideChapter = { hideChapter = !hideChapter },
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            OutlinedButton(
-                                onClick = onSaveClick,
-                                enabled = !isExporting,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(42.dp),
-                                shape = RoundedCornerShape(12.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Save,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(KMR.strings.print_save_png),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
+                            scope.launch(Dispatchers.Default) {
+                                bmp.studioPalette(0.4f)?.let { tintColors = it }
                             }
-
-                            Button(
-                                onClick = onShareClick,
-                                enabled = !isExporting,
-                                modifier = Modifier
-                                    .weight(1.2f)
-                                    .height(42.dp),
-                                shape = RoundedCornerShape(12.dp),
-                            ) {
-                                if (isExporting) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        strokeWidth = 2.dp,
-                                        color = colors.onPrimary,
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Share,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(KMR.strings.print_share),
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            }
-                        }
-                    }
+                        },
+                    )
                 }
             }
         }
     }
 }
+// KMK <--
 
 @Composable
 private fun PanelPrintExportCanvas(
@@ -984,7 +777,9 @@ private fun PanelArtworkViewport(
             ImageRequest.Builder(context)
                 .data(imageUri)
                 .size(PanelCropState.MAX_ARTWORK_WIDTH_PX, PanelCropState.MAX_WINDOW_HEIGHT_PX)
-                .allowHardware(false)
+                // KMK -->
+                .forExport()
+                // KMK <--
                 .build()
         }
     }
@@ -1396,11 +1191,9 @@ private fun loadDecodedArtworkWindow(
     if (bitmaps.size != ranges.size) return null
 
     val tiles = bitmaps.mapIndexed { idx, bmp ->
-        val software = if (bmp.config == Bitmap.Config.HARDWARE) {
-            bmp.copy(Bitmap.Config.ARGB_8888, false) ?: bmp
-        } else {
-            bmp
-        }
+        // KMK -->
+        val software = bmp.softwareBitmap() ?: return null
+        // KMK <--
         DecodedArtworkTile(
             imageBitmap = software.asImageBitmap(),
             rawBitmap = software,
@@ -1482,30 +1275,4 @@ private inline fun <D> decodeRectTiles(
     } finally {
         recycleDecoder(decoder)
     }
-}
-
-private fun extractPrintTintPalette(bitmap: Bitmap): Pair<Color, Color>? {
-    val safeBitmap = if (bitmap.config == Bitmap.Config.HARDWARE) {
-        bitmap.copy(Bitmap.Config.ARGB_8888, false) ?: return null
-    } else {
-        bitmap
-    }
-    val palette = Palette.from(safeBitmap).generate()
-    val primaryInt = palette.vibrantSwatch?.rgb
-        ?: palette.dominantSwatch?.rgb
-        ?: return null
-    val secondaryInt = palette.mutedSwatch?.rgb
-        ?: palette.darkVibrantSwatch?.rgb
-        ?: palette.lightMutedSwatch?.rgb
-        ?: primaryInt
-    return darkenPrintTint(Color(primaryInt)) to darkenPrintTint(Color(secondaryInt))
-}
-
-private fun darkenPrintTint(color: Color): Color {
-    return Color(
-        red = (color.red * 0.4f).coerceIn(0.05f, 0.4f),
-        green = (color.green * 0.4f).coerceIn(0.05f, 0.4f),
-        blue = (color.blue * 0.4f).coerceIn(0.05f, 0.4f),
-        alpha = 1f,
-    )
 }

@@ -1,12 +1,6 @@
 package eu.kanade.presentation.more.stats.components
 
-import android.Manifest
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,10 +10,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,33 +20,26 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.RestartAlt
-import androidx.compose.material.icons.outlined.Save
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -68,7 +53,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -77,35 +61,31 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.palette.graphics.Palette
 import coil3.asDrawable
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
-import coil3.request.allowHardware
+import eu.kanade.presentation.components.ExportCover
+import eu.kanade.presentation.components.ExportCovers
+import eu.kanade.presentation.components.LocalExportCovers
+import eu.kanade.presentation.components.Studio
+import eu.kanade.presentation.components.StudioScaffold
+import eu.kanade.presentation.components.StudioTabs
+import eu.kanade.presentation.components.forExport
 import eu.kanade.presentation.components.mochikuCardBorderStroke
 import eu.kanade.presentation.components.mochikuFilterChipColors
 import eu.kanade.presentation.components.recordHighResExport
 import eu.kanade.presentation.components.rememberHighResExportController
-import eu.kanade.presentation.components.saveBitmapToPicturesSubfolder
-import eu.kanade.presentation.components.shareBitmapPng
+import eu.kanade.presentation.components.studioPalette
 import eu.kanade.presentation.more.profile.MochikuMangaStat
 import eu.kanade.presentation.more.profile.mochikuDotColor
 import eu.kanade.presentation.more.profile.mochikuDotMatrix
 import eu.kanade.tachiyomi.util.system.getBitmapOrNull
 import eu.kanade.tachiyomi.util.system.toast
-import exh.log.xLogE
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import tachiyomi.domain.library.model.LibraryManga
-import tachiyomi.domain.manga.interactor.GetLibraryManga
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
-import uy.kohesive.injekt.Injekt
-import uy.kohesive.injekt.api.get
 
 private val TITLE_PRESETS = listOf(
     "MY TOP 9 MANGA",
@@ -117,9 +97,11 @@ private val TITLE_PRESETS = listOf(
 private val DEFAULT_PALETTE_TOP = Color(0xFF282038)
 private val DEFAULT_PALETTE_BOTTOM = Color(0xFF152033)
 
+// KMK -->
 @Composable
 fun MangaGridDialog(
     initialCandidates: List<MochikuMangaStat>,
+    loadGridLibrary: suspend () -> List<MangaGridSlot>,
     username: String,
     onDismissRequest: () -> Unit,
 ) {
@@ -143,83 +125,12 @@ fun MangaGridDialog(
     var editingSlotIndex by remember { mutableStateOf<Int?>(null) }
     var libraryPool by remember { mutableStateOf<List<MangaGridSlot>?>(null) }
     var paletteColors by remember { mutableStateOf(DEFAULT_PALETTE_TOP to DEFAULT_PALETTE_BOTTOM) }
-    var isExporting by remember { mutableStateOf(false) }
 
     val exportController = rememberHighResExportController()
 
     LaunchedEffect(editingSlotIndex) {
         if (editingSlotIndex != null && libraryPool == null) {
-            val loaded = withContext(Dispatchers.IO) {
-                runCatching { Injekt.get<GetLibraryManga>().await() }
-                    .getOrDefault(emptyList())
-                    .sortedWith(
-                        compareByDescending<LibraryManga> { it.readCount }
-                            .thenByDescending { it.lastRead }
-                            .thenBy { it.manga.title },
-                    )
-                    .map { it.toGridSlot() }
-            }
-            libraryPool = loaded.ifEmpty { initialSlots }
-        }
-    }
-
-    val performSave: () -> Unit = {
-        if (!isExporting) {
-            isExporting = true
-            scope.launch {
-                try {
-                    val bitmap = exportController.captureBitmap(ratio.widthPx, ratio.heightPx)
-                    saveBitmapToPicturesSubfolder(
-                        bitmap = bitmap,
-                        fileName = buildGridFilename(customTitle, System.currentTimeMillis()),
-                        subfolder = "Grids",
-                    )
-                    context.toast(KMR.strings.grid_saved_gallery)
-                } catch (e: Exception) {
-                    xLogE("Failed to save 3x3 manga grid", e)
-                    context.toast(KMR.strings.grid_export_failed)
-                } finally {
-                    isExporting = false
-                }
-            }
-        }
-    }
-
-    val savePermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (granted) performSave()
-    }
-
-    val onSaveClick: () -> Unit = {
-        val needsLegacyStoragePermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
-            context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
-            PackageManager.PERMISSION_DENIED
-        if (needsLegacyStoragePermission) {
-            savePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-        } else {
-            performSave()
-        }
-    }
-
-    val onShareClick: () -> Unit = {
-        if (!isExporting) {
-            isExporting = true
-            scope.launch {
-                try {
-                    val bitmap = exportController.captureBitmap(ratio.widthPx, ratio.heightPx)
-                    shareBitmapPng(
-                        context = context,
-                        bitmap = bitmap,
-                        fileName = buildGridFilename(customTitle, System.currentTimeMillis()),
-                    )
-                } catch (e: Exception) {
-                    xLogE("Failed to share 3x3 manga grid", e)
-                    context.toast(KMR.strings.grid_export_failed)
-                } finally {
-                    isExporting = false
-                }
-            }
+            libraryPool = loadGridLibrary().ifEmpty { initialSlots }
         }
     }
 
@@ -242,268 +153,131 @@ fun MangaGridDialog(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismissRequest,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-        ),
+    val selectedSwapIndex = if (reorderMode) firstSwapIndex else null
+    val visiblePalette = if (finish == GridFinish.COVER_PALETTE) paletteColors else null
+    val covers = remember { ExportCovers() }
+    val snapshot = remember(
+        slots, layoutMode, ratio, finish, showRanks, roundedCorners, hideUsername, customTitle,
+        username, visiblePalette, selectedSwapIndex,
     ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = colors.background,
-            contentColor = colors.onBackground,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.systemBars)
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+        if (slots.isEmpty()) null else gridExportSnapshot(customTitle, ratio)
+    }
+    val preview = covers.readyPreview(snapshot)
+    StudioScaffold(
+        studio = Studio.Grid,
+        onDismissRequest = onDismissRequest,
+        preview = preview,
+        capture = exportController::captureBitmap,
+        headerActions = {
+            IconButton(
+                onClick = {
+                    reorderMode = !reorderMode
+                    firstSwapIndex = null
+                    if (reorderMode) {
+                        context.toast(KMR.strings.grid_swap_hint)
+                    }
+                },
             ) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        IconButton(onClick = onDismissRequest) {
-                            Icon(
-                                imageVector = Icons.Outlined.Close,
-                                contentDescription = stringResource(MR.strings.action_close),
-                            )
-                        }
-                        Text(
-                            text = stringResource(KMR.strings.grid_studio_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        IconButton(
-                            onClick = {
-                                reorderMode = !reorderMode
-                                firstSwapIndex = null
-                                if (reorderMode) {
-                                    context.toast(KMR.strings.grid_swap_hint)
-                                }
-                            },
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.SwapHoriz,
-                                contentDescription = stringResource(KMR.strings.grid_swap_hint),
-                                tint = if (reorderMode) colors.primary else colors.onSurfaceVariant,
-                            )
-                        }
-                        IconButton(
-                            onClick = {
-                                slots = initialSlots
-                                firstSwapIndex = null
-                                reorderMode = false
-                            },
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.RestartAlt,
-                                contentDescription = stringResource(MR.strings.action_reset),
-                                tint = colors.onSurfaceVariant,
-                            )
-                        }
-                        Button(
-                            onClick = onSaveClick,
-                            enabled = !isExporting && slots.isNotEmpty(),
-                            shape = CircleShape,
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                            modifier = Modifier.height(34.dp),
-                        ) {
-                            Text(
-                                text = stringResource(MR.strings.action_save),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                    }
-                }
-
-                // Live Preview Stage
-                BoxWithConstraints(
+                Icon(
+                    imageVector = Icons.Outlined.SwapHoriz,
+                    contentDescription = stringResource(KMR.strings.grid_swap_hint),
+                    tint = if (reorderMode) colors.primary else colors.onSurfaceVariant,
+                )
+            }
+            IconButton(
+                onClick = {
+                    slots = initialSlots
+                    firstSwapIndex = null
+                    reorderMode = false
+                },
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.RestartAlt,
+                    contentDescription = stringResource(MR.strings.action_reset),
+                    tint = colors.onSurfaceVariant,
+                )
+            }
+        },
+        controls = {
+            StudioTabs(
+                labels = listOf(
+                    stringResource(KMR.strings.grid_tab_layout),
+                    stringResource(KMR.strings.grid_tab_style),
+                    stringResource(KMR.strings.grid_tab_title),
+                ),
+                active = activeTab,
+                onSelect = { activeTab = it },
+            )
+            when (activeTab) {
+                0 -> GridLayoutControlsTab(
+                    layoutMode = layoutMode,
+                    ratio = ratio,
+                    onSelectLayout = { newLayout ->
+                        layoutMode = newLayout
+                        ratio = resolveEffectiveRatioForLayout(newLayout, ratio)
+                    },
+                    onSelectRatio = { ratio = it },
+                )
+                1 -> GridStyleControlsTab(
+                    finish = finish,
+                    showRanks = showRanks,
+                    roundedCorners = roundedCorners,
+                    hideUsername = hideUsername,
+                    onSelectFinish = { finish = it },
+                    onToggleRanks = { showRanks = !showRanks },
+                    onToggleRounded = { roundedCorners = !roundedCorners },
+                    onToggleHideUsername = { hideUsername = !hideUsername },
+                )
+                else -> GridTitleControlsTab(
+                    title = customTitle,
+                    onTitleChange = { customTitle = it.take(28) },
+                )
+            }
+        },
+    ) {
+        // Live Preview Stage
+        BoxWithConstraints(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            val fittedWidth = min(maxWidth, maxHeight * ratio.ratio)
+            Box(
+                modifier = Modifier
+                    .width(fittedWidth)
+                    .aspectRatio(ratio.ratio)
+                    .clip(RoundedCornerShape(16.dp))
+                    .border(mochikuCardBorderStroke(), RoundedCornerShape(16.dp)),
+            ) {
+                Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center,
+                        .fillMaxSize()
+                        .recordHighResExport(exportController, preview),
                 ) {
-                    val fittedWidth = min(maxWidth, maxHeight * ratio.ratio)
-                    Box(
-                        modifier = Modifier
-                            .width(fittedWidth)
-                            .aspectRatio(ratio.ratio)
-                            .clip(RoundedCornerShape(16.dp))
-                            .border(mochikuCardBorderStroke(), RoundedCornerShape(16.dp)),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .recordHighResExport(exportController),
-                        ) {
-                            MangaGridExportCanvas(
-                                slots = slots,
-                                layoutMode = layoutMode,
-                                ratio = ratio,
-                                finish = finish,
-                                paletteColors = paletteColors,
-                                title = customTitle.ifBlank { TITLE_PRESETS.first() },
-                                username = username,
-                                showRanks = showRanks,
-                                roundedCorners = roundedCorners,
-                                hideUsername = hideUsername,
-                                selectedSwapIndex = if (reorderMode) firstSwapIndex else null,
-                                onHeroBitmapReady = { bitmap ->
-                                    scope.launch(Dispatchers.Default) {
-                                        extractHarmonizedPalette(bitmap)?.let { extracted ->
-                                            paletteColors = extracted
-                                        }
-                                    }
-                                },
-                                onTileTap = onTileTap,
-                            )
-                        }
-                    }
-                }
-
-                // Compact 3-Tab Controls Dock
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.surfaceContainerLow,
-                    border = mochikuCardBorderStroke(),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            listOf(
-                                0 to stringResource(KMR.strings.grid_tab_layout),
-                                1 to stringResource(KMR.strings.grid_tab_style),
-                                2 to stringResource(KMR.strings.grid_tab_title),
-                            ).forEach { (tabIdx, label) ->
-                                val selected = activeTab == tabIdx
-                                Surface(
-                                    onClick = { activeTab = tabIdx },
-                                    modifier = Modifier.weight(1f),
-                                    shape = CircleShape,
-                                    color = if (selected) colors.surfaceContainerHigh else Color.Transparent,
-                                    border = if (selected) mochikuCardBorderStroke() else null,
-                                ) {
-                                    Box(
-                                        modifier = Modifier.padding(vertical = 7.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            text = label,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (selected) colors.onSurface else colors.onSurfaceVariant,
-                                        )
+                    CompositionLocalProvider(LocalExportCovers provides covers) {
+                        MangaGridExportCanvas(
+                            slots = slots,
+                            layoutMode = layoutMode,
+                            ratio = ratio,
+                            finish = finish,
+                            paletteColors = paletteColors,
+                            title = customTitle.ifBlank { TITLE_PRESETS.first() },
+                            username = username,
+                            showRanks = showRanks,
+                            roundedCorners = roundedCorners,
+                            hideUsername = hideUsername,
+                            selectedSwapIndex = selectedSwapIndex,
+                            onHeroBitmapReady = { bitmap ->
+                                scope.launch(Dispatchers.Default) {
+                                    bitmap.studioPalette(0.42f)?.let { extracted ->
+                                        paletteColors = extracted
                                     }
                                 }
-                            }
-                        }
-
-                        when (activeTab) {
-                            0 -> GridLayoutControlsTab(
-                                layoutMode = layoutMode,
-                                ratio = ratio,
-                                onSelectLayout = { newLayout ->
-                                    layoutMode = newLayout
-                                    ratio = resolveEffectiveRatioForLayout(newLayout, ratio)
-                                },
-                                onSelectRatio = { ratio = it },
-                            )
-                            1 -> GridStyleControlsTab(
-                                finish = finish,
-                                showRanks = showRanks,
-                                roundedCorners = roundedCorners,
-                                hideUsername = hideUsername,
-                                onSelectFinish = { finish = it },
-                                onToggleRanks = { showRanks = !showRanks },
-                                onToggleRounded = { roundedCorners = !roundedCorners },
-                                onToggleHideUsername = { hideUsername = !hideUsername },
-                            )
-                            else -> GridTitleControlsTab(
-                                title = customTitle,
-                                onTitleChange = { customTitle = it.take(28) },
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            OutlinedButton(
-                                onClick = onSaveClick,
-                                enabled = !isExporting && slots.isNotEmpty(),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(42.dp),
-                                shape = RoundedCornerShape(12.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Save,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(KMR.strings.grid_save_png),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            }
-
-                            Button(
-                                onClick = onShareClick,
-                                enabled = !isExporting && slots.isNotEmpty(),
-                                modifier = Modifier
-                                    .weight(1.2f)
-                                    .height(42.dp),
-                                shape = RoundedCornerShape(12.dp),
-                            ) {
-                                if (isExporting) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        strokeWidth = 2.dp,
-                                        color = colors.onPrimary,
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Share,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(KMR.strings.grid_share),
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            }
-                        }
+                            },
+                            onTileTap = onTileTap,
+                        )
                     }
                 }
             }
@@ -527,6 +301,7 @@ fun MangaGridDialog(
         )
     }
 }
+// KMK <--
 
 @Composable
 private fun MangaGridExportCanvas(
@@ -894,14 +669,15 @@ private fun GridTileCell(
                 ImageRequest.Builder(context)
                     .data(slot.cover)
                     .size(720, 1080)
-                    .allowHardware(false)
+                    // KMK -->
+                    .forExport()
+                    // KMK <--
                     .build()
             }
-            AsyncImage(
-                model = request,
-                contentDescription = slot.title,
-                contentScale = ContentScale.Crop,
-                filterQuality = FilterQuality.High,
+            // KMK -->
+            ExportCover(
+                request = request,
+                title = slot.title,
                 onSuccess = { result ->
                     if (onBitmapReady != null) {
                         result.result.image
@@ -910,8 +686,8 @@ private fun GridTileCell(
                             ?.let(onBitmapReady)
                     }
                 },
-                modifier = Modifier.fillMaxSize(),
             )
+            // KMK <--
             if (showRank) {
                 Box(
                     modifier = Modifier
@@ -1220,31 +996,5 @@ private fun MangaGridPickerDialog(
                 Text(stringResource(MR.strings.action_close))
             }
         },
-    )
-}
-
-private fun extractHarmonizedPalette(bitmap: Bitmap): Pair<Color, Color>? {
-    val safeBitmap = if (bitmap.config == Bitmap.Config.HARDWARE) {
-        bitmap.copy(Bitmap.Config.ARGB_8888, false) ?: return null
-    } else {
-        bitmap
-    }
-    val palette = Palette.from(safeBitmap).generate()
-    val primaryInt = palette.vibrantSwatch?.rgb
-        ?: palette.dominantSwatch?.rgb
-        ?: return null
-    val secondaryInt = palette.mutedSwatch?.rgb
-        ?: palette.darkVibrantSwatch?.rgb
-        ?: palette.lightMutedSwatch?.rgb
-        ?: primaryInt
-    return darkenTint(Color(primaryInt)) to darkenTint(Color(secondaryInt))
-}
-
-private fun darkenTint(color: Color): Color {
-    return Color(
-        red = (color.red * 0.42f).coerceIn(0.05f, 0.42f),
-        green = (color.green * 0.42f).coerceIn(0.05f, 0.42f),
-        blue = (color.blue * 0.42f).coerceIn(0.05f, 0.42f),
-        alpha = 1f,
     )
 }
