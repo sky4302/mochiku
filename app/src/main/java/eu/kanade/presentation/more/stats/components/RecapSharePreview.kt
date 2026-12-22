@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more.stats.components
 
+// KMK -->
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -49,9 +50,12 @@ import eu.kanade.presentation.components.mochikuCardBorderStroke
 import eu.kanade.presentation.components.mochikuFilterChipColors
 import eu.kanade.presentation.components.recordHighResExport
 import eu.kanade.presentation.components.rememberHighResExportController
+import eu.kanade.presentation.more.profile.PassportSnapshot
+import eu.kanade.presentation.more.profile.SharePrivacy
 import kotlinx.coroutines.launch
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
+// KMK <--
 
 internal const val PAGE_TOP_FIVE = 0
 internal const val PAGE_TEMPO = 1
@@ -72,7 +76,7 @@ internal fun recapExportSnapshot(page: Int, hideDetails: Boolean, imageReady: Bo
 
 @Composable
 fun RecapSharePreviewDialog(
-    data: RecapShareData,
+    snapshot: PassportSnapshot,
     initialPage: Int = PAGE_RECEIPT,
     onDismissRequest: () -> Unit,
 ) {
@@ -85,7 +89,10 @@ fun RecapSharePreviewDialog(
     )
 
     var hideDetails by remember { mutableStateOf(false) }
-    var isReaderIdImageReady by remember(data.photoPath, hideDetails) { mutableStateOf(data.photoPath == null) }
+    val data = remember(snapshot, hideDetails) {
+        snapshot.share(if (hideDetails) SharePrivacy.Hidden else SharePrivacy.Visible)
+    }
+    var isReaderIdImageReady by remember(data.profile.photoPath, hideDetails) { mutableStateOf(data.profile.photoPath == null) }
 
     val exportController = rememberHighResExportController()
 
@@ -101,7 +108,7 @@ fun RecapSharePreviewDialog(
     val covers = remember { ExportCovers() }
     val page = pagerState.currentPage
     val imageReady = page != PAGE_READER_ID || hideDetails || isReaderIdImageReady
-    val snapshot = remember(data, page, hideDetails, imageReady, pagerState.isScrollInProgress) {
+    val exportSnapshot = remember(data, page, hideDetails, imageReady, pagerState.isScrollInProgress) {
         if (pagerState.isScrollInProgress) {
             null
         } else {
@@ -112,7 +119,7 @@ fun RecapSharePreviewDialog(
             )
         }
     }
-    val preview = if (page == PAGE_TOP_FIVE) covers.readyPreview(snapshot) else snapshot
+    val preview = if (page == PAGE_TOP_FIVE) covers.readyPreview(exportSnapshot) else exportSnapshot
     StudioScaffold(
         studio = Studio.Recap,
         onDismissRequest = onDismissRequest,
@@ -198,17 +205,16 @@ fun RecapSharePreviewDialog(
                     Box(modifier = exportModifier) {
                         when (page) {
                             PAGE_TOP_FIVE -> CompositionLocalProvider(LocalExportCovers provides covers) {
-                                TopFiveShareCard(data = data, hideDetails = hideDetails)
+                                TopFiveShareCard(data = data)
                             }
-                            PAGE_TEMPO -> TempoShareCard(data = data, hideDetails = hideDetails)
-                            PAGE_RECEIPT -> ReceiptShareCard(data = data, hideDetails = hideDetails)
+                            PAGE_TEMPO -> TempoShareCard(data = data)
+                            PAGE_RECEIPT -> ReceiptShareCard(data = data)
                             PAGE_READER_ID -> ReaderIdShareCard(
                                 data = data,
-                                hideDetails = hideDetails,
                                 onImageReadyChanged = { isReaderIdImageReady = it },
                             )
-                            PAGE_BARCODE -> BarcodeShareCard(data = data, hideDetails = hideDetails)
-                            else -> StampsShareCard(data = data, hideDetails = hideDetails)
+                            PAGE_BARCODE -> BarcodeShareCard(data = data)
+                            else -> StampsShareCard(data = data)
                         }
                     }
                 }

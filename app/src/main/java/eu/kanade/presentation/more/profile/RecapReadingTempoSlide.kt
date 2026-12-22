@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more.profile
 
+// KMK -->
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -39,12 +40,8 @@ import kotlinx.coroutines.delay
 internal fun RecapReadingTempoSlide(data: MochikuRecapData) {
     val colorScheme = MaterialTheme.colorScheme
     val peakRange = data.hourlyPeakRangeLabel
-    val persona = remember(data.hourlyBuckets, data.hourlyPeakHours) {
-        resolveReadingTimePersona(data.hourlyBuckets, data.hourlyPeakHours)
-    }
-    val peakSharePct = remember(data.hourlyBuckets, data.hourlyPeakHours) {
-        computePeakSharePercent(data.hourlyBuckets, data.hourlyPeakHours)
-    }
+    val persona = data.persona
+    val peakSharePct = data.peakSharePct
 
     val barSweep = remember(peakRange) { Animatable(0f) }
     LaunchedEffect(peakRange) {
@@ -214,3 +211,4 @@ private fun HourlyTempoChartCard(
         }
     }
 }
+// KMK <--

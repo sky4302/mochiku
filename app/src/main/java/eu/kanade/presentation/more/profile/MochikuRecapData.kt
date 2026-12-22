@@ -1,15 +1,14 @@
 package eu.kanade.presentation.more.profile
 
-import tachiyomi.domain.history.interactor.GetTotalReadDuration
+// KMK -->
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableSet
 import tachiyomi.domain.history.model.MonthlyHistoryEntry
-import tachiyomi.domain.history.repository.HistoryRepository
 import tachiyomi.domain.library.model.LibraryManga
-import tachiyomi.domain.manga.interactor.GetLibraryManga
 import tachiyomi.domain.manga.model.MangaCover
-import uy.kohesive.injekt.Injekt
-import uy.kohesive.injekt.api.get
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Locale
@@ -23,7 +22,7 @@ enum class RecapRangeMode {
     YEAR,
 }
 
-internal data class HourlyTempoResult(
+private data class HourlyTempoResult(
     val buckets: List<Long>,
     val peakHours: Set<Int>,
     val peakRangeLabel: String?,
@@ -39,13 +38,13 @@ enum class ReadingTimePersona(
     NIGHTFALL_READER("NIGHTFALL READER", "Unwinding chapter after chapter after dark."),
 }
 
-internal data class TopRankedEntry(
+data class TopRankedEntry(
     val rank: Int,
     val stat: MochikuMangaStat,
     val shareOfHero: Float,
 )
 
-internal fun resolveReadingTimePersona(
+private fun resolveReadingTimePersona(
     buckets: List<Long>,
     peakHours: Set<Int>,
 ): ReadingTimePersona? {
@@ -58,7 +57,7 @@ internal fun resolveReadingTimePersona(
     }
 }
 
-internal fun computePeakSharePercent(
+private fun computePeakSharePercent(
     buckets: List<Long>,
     peakHours: Set<Int>,
 ): Int {
@@ -69,7 +68,7 @@ internal fun computePeakSharePercent(
     return ((peakSum.toDouble() / total.toDouble()) * 100.0).roundToInt().coerceIn(0, 100)
 }
 
-internal fun buildTopFiveEntries(topMangaList: List<MochikuMangaStat>): List<TopRankedEntry> {
+private fun buildTopFiveEntries(topMangaList: List<MochikuMangaStat>): List<TopRankedEntry> {
     val sliced = topMangaList.take(5)
     val hero = sliced.firstOrNull() ?: return emptyList()
     val useDurationRatio = hero.chaptersRead <= 0 && hero.durationMs > 0L
@@ -122,9 +121,14 @@ data class MochikuAuthorStat(
         get() = formatDurationMs(durationMs, showSubMinuteLabel = true)
 }
 
+enum class ReaderRank(val label: String, val milestone: String) {
+    S("S-RANK", "S-RANK OTAKU RATING"),
+    A("A-RANK", "A-RANK READER STATUS"),
+    Adventurer("ADVENTURER", "ADVENTURER STATUS"),
+}
+
 data class MochikuRecapData(
-    val monthName: String,
-    val year: Int,
+    val date: LocalDate,
     val allTimeDurationFormatted: String,
     val allTimeDurationMs: Long,
     val monthDurationFormatted: String,
@@ -148,6 +152,23 @@ data class MochikuRecapData(
     val hourlyPeakRangeLabel: String? = null,
     val gridSeedCandidates: List<MochikuMangaStat> = emptyList(),
 ) {
+    val monthName = date.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
+    val year = date.year
+    val yearMonthCode = if (isYearMode) year.toString() else YearMonth.from(date).toString()
+    val periodLabel = if (isYearMode) "$year Annual" else "$monthName $year"
+    val currentDay = if (isYearMode) date.dayOfYear else date.dayOfMonth
+    val totalDays = if (isYearMode) date.lengthOfYear() else date.lengthOfMonth()
+    val chapterTarget = if (isYearMode) 100 else 10
+    val rank = when {
+        monthChaptersRead >= 20 -> ReaderRank.S
+        monthChaptersRead >= 10 -> ReaderRank.A
+        else -> ReaderRank.Adventurer
+    }
+    val coverGridTiles = buildCoverGridTiles(this).toImmutableList()
+    val topFive = buildTopFiveEntries(topMangaList).toImmutableList()
+    val persona = resolveReadingTimePersona(hourlyBuckets, hourlyPeakHours)
+    val peakSharePct = computePeakSharePercent(hourlyBuckets, hourlyPeakHours)
+
     val isYearMode: Boolean
         get() = rangeMode == RecapRangeMode.YEAR
 
@@ -159,7 +180,7 @@ data class MochikuRecapData(
 }
 
 /** Computes 24-hour reading distribution and the highest-activity wrapping window from history entries. */
-internal fun computeHourlyTempo(
+private fun computeHourlyTempo(
     entries: List<MonthlyHistoryEntry>,
     zoneId: ZoneId = ZoneId.systemDefault(),
 ): HourlyTempoResult {
@@ -219,35 +240,6 @@ internal fun computeHourlyTempo(
     )
 }
 
-/**
- * Pure aggregator for monthly recap statistics so domain/presentation math can be verified
- * independently of database or Injekt state.
- */
-internal fun computeMonthlyRecap(
-    monthEntries: List<MonthlyHistoryEntry>,
-    libraryMangaList: List<LibraryManga>,
-    allTimeDurationMs: Long,
-    now: LocalDate = LocalDate.now(),
-    zoneId: ZoneId = ZoneId.systemDefault(),
-    coverProvider: (MonthlyHistoryEntry) -> MangaCover? = { entry ->
-        MangaCover(
-            mangaId = entry.mangaId,
-            sourceId = entry.sourceId,
-            isMangaFavorite = entry.isFavorite,
-            ogUrl = entry.thumbnailUrl,
-            lastModified = entry.coverLastModified,
-        )
-    },
-): MochikuRecapData = computeRecapStats(
-    entries = monthEntries,
-    libraryMangaList = libraryMangaList,
-    allTimeDurationMs = allTimeDurationMs,
-    rangeMode = RecapRangeMode.MONTH,
-    now = now,
-    zoneId = zoneId,
-    coverProvider = coverProvider,
-)
-
 /** Pure aggregator for monthly or annual recap statistics including 24-hour reading tempo. */
 internal fun computeRecapStats(
     entries: List<MonthlyHistoryEntry>,
@@ -256,19 +248,10 @@ internal fun computeRecapStats(
     rangeMode: RecapRangeMode = RecapRangeMode.MONTH,
     now: LocalDate = LocalDate.now(),
     zoneId: ZoneId = ZoneId.systemDefault(),
-    coverProvider: (MonthlyHistoryEntry) -> MangaCover? = { entry ->
-        MangaCover(
-            mangaId = entry.mangaId,
-            sourceId = entry.sourceId,
-            isMangaFavorite = entry.isFavorite,
-            ogUrl = entry.thumbnailUrl,
-            lastModified = entry.coverLastModified,
-        )
-    },
+
 ): MochikuRecapData {
     val libraryCount = libraryMangaList.size
     val allTimeChaptersRead = libraryMangaList.sumOf { it.readCount }.toInt()
-    val monthName = now.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
 
     val monthDurationMs = entries.sumOf { it.readDurationMs.coerceAtLeast(0L) }
     val monthChaptersRead = entries.size
@@ -286,7 +269,13 @@ internal fun computeRecapStats(
                 ?: libManga?.manga?.artist?.takeIf { it.isNotBlank() }
                 ?: first.author?.takeIf { it.isNotBlank() }
                 ?: first.artist?.takeIf { it.isNotBlank() },
-            cover = coverProvider(first),
+            cover = MangaCover(
+                mangaId = first.mangaId,
+                sourceId = first.sourceId,
+                isMangaFavorite = first.isFavorite,
+                ogUrl = first.thumbnailUrl,
+                lastModified = first.coverLastModified,
+            ),
             chaptersRead = histories.size,
             durationMs = histories.sumOf { it.readDurationMs.coerceAtLeast(0L) },
         )
@@ -383,8 +372,7 @@ internal fun computeRecapStats(
     val hourlyTempo = computeHourlyTempo(entries = entries, zoneId = zoneId)
 
     return MochikuRecapData(
-        monthName = monthName,
-        year = now.year,
+        date = now,
         allTimeDurationFormatted = formatDurationMs(allTimeDurationMs),
         allTimeDurationMs = allTimeDurationMs,
         monthDurationFormatted = formatDurationMs(monthDurationMs),
@@ -392,8 +380,8 @@ internal fun computeRecapStats(
         monthChaptersRead = monthChaptersRead,
         allTimeChaptersRead = allTimeChaptersRead,
         libraryCount = libraryCount,
-        topMangaList = topMangaList,
-        topAuthorList = topAuthorList,
+        topMangaList = topMangaList.toImmutableList(),
+        topAuthorList = topAuthorList.toImmutableList(),
         heroManga = heroManga,
         topAuthor = topAuthorEntry?.author,
         topAuthorCount = topAuthorEntry?.chaptersRead ?: 0,
@@ -403,50 +391,10 @@ internal fun computeRecapStats(
         percentMoreThanSecondDay = percentMoreThanSecondDay,
         hasReadThisMonth = topMangaList.isNotEmpty(),
         rangeMode = rangeMode,
-        hourlyBuckets = hourlyTempo.buckets,
-        hourlyPeakHours = hourlyTempo.peakHours,
+        hourlyBuckets = hourlyTempo.buckets.toImmutableList(),
+        hourlyPeakHours = hourlyTempo.peakHours.toImmutableSet(),
         hourlyPeakRangeLabel = hourlyTempo.peakRangeLabel,
-        gridSeedCandidates = gridSeedCandidates,
+        gridSeedCandidates = gridSeedCandidates.toImmutableList(),
     )
 }
-
-object MochikuRecapDataEngine {
-
-    suspend fun loadCurrentMonthRecap(): MochikuRecapData = loadRecap(RecapRangeMode.MONTH)
-
-    suspend fun loadRecap(rangeMode: RecapRangeMode = RecapRangeMode.MONTH): MochikuRecapData {
-        val historyRepo = Injekt.get<HistoryRepository>()
-        val getLibraryManga = Injekt.get<GetLibraryManga>()
-        val getTotalReadDuration = Injekt.get<GetTotalReadDuration>()
-
-        val zoneId = ZoneId.systemDefault()
-        val now = LocalDate.now(zoneId)
-        val (rangeStartMs, rangeEndMs) = when (rangeMode) {
-            RecapRangeMode.MONTH -> {
-                val start = now.withDayOfMonth(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
-                val end = now.withDayOfMonth(1).plusMonths(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
-                start to end
-            }
-            RecapRangeMode.YEAR -> {
-                val start = now.withDayOfYear(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
-                val end = now.withDayOfYear(1).plusYears(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
-                start to end
-            }
-        }
-
-        val allTimeDurationMs = runCatching { getTotalReadDuration.await() }.getOrDefault(0L)
-        val libraryMangaList = runCatching { getLibraryManga.await() }.getOrDefault(emptyList())
-        val periodEntries = runCatching {
-            historyRepo.getHistoryInRange(rangeStartMs, rangeEndMs)
-        }.getOrDefault(emptyList())
-
-        return computeRecapStats(
-            entries = periodEntries,
-            libraryMangaList = libraryMangaList,
-            allTimeDurationMs = allTimeDurationMs,
-            rangeMode = rangeMode,
-            now = now,
-            zoneId = zoneId,
-        )
-    }
-}
+// KMK <--

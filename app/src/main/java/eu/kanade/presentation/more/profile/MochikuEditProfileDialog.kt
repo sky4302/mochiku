@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more.profile
 
+// KMK -->
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -39,44 +40,46 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.launch
+import tachiyomi.i18n.kmk.KMR
+import tachiyomi.presentation.core.i18n.stringResource
 
 @Composable
 fun MochikuEditProfileDialog(
-    initialUsername: String,
-    initialPhotoPath: String?,
-    cardNumber: String,
-    joinedDate: String,
+    passport: ReaderPassport,
     onDismissRequest: () -> Unit,
-    onProfileSaved: (newUsername: String, newPhotoPath: String?) -> Unit,
 ) {
-    val context = LocalContext.current
-    var username by remember { mutableStateOf(initialUsername) }
-    var currentPhotoPath by remember { mutableStateOf(initialPhotoPath) }
+    val original = remember { passport.profile.value }
+    val cardNumber = original.cardNumber
+    val joinedDate = original.joinedDate
+    var draft by remember { mutableStateOf(original.edit()) }
+    var saving by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val dismiss = { if (!saving) onDismissRequest() }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent(),
     ) { uri: Uri? ->
         if (uri != null) {
-            val savedPath = MochikuProfileStore.savePhoto(context, uri)
-            if (savedPath != null) {
-                currentPhotoPath = savedPath
-            }
+            draft = draft.setPhoto(uri.toString())
+            failed = false
         }
     }
 
-    Dialog(onDismissRequest = onDismissRequest) {
+    Dialog(onDismissRequest = dismiss) {
         val colors = MaterialTheme.colorScheme
         Surface(
             shape = RoundedCornerShape(24.dp),
@@ -110,7 +113,7 @@ fun MochikuEditProfileDialog(
                             color = colors.onSurfaceVariant,
                         )
                     }
-                    IconButton(onClick = onDismissRequest) {
+                    IconButton(onClick = dismiss) {
                         Icon(
                             imageVector = Icons.Outlined.Close,
                             contentDescription = "Close",
@@ -126,12 +129,12 @@ fun MochikuEditProfileDialog(
                         .clip(CircleShape)
                         .background(colors.surfaceContainerHighest)
                         .border(2.dp, colors.outlineVariant, CircleShape)
-                        .clickable { photoPickerLauncher.launch("image/*") },
+                        .clickable { if (!saving) photoPickerLauncher.launch("image/*") },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (currentPhotoPath != null) {
+                    if (draft.photo != null) {
                         AsyncImage(
-                            model = currentPhotoPath,
+                            model = draft.photo,
                             contentDescription = "Avatar",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
@@ -169,7 +172,7 @@ fun MochikuEditProfileDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     OutlinedButton(
-                        onClick = { photoPickerLauncher.launch("image/*") },
+                        onClick = { if (!saving) photoPickerLauncher.launch("image/*") },
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.primary),
                         border = androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant),
@@ -179,11 +182,12 @@ fun MochikuEditProfileDialog(
                         Text("Choose Photo", fontSize = 12.sp, maxLines = 1, softWrap = false)
                     }
 
-                    if (currentPhotoPath != null) {
+                    if (draft.photo != null) {
                         OutlinedButton(
+                            enabled = !saving,
                             onClick = {
-                                MochikuProfileStore.clearPhoto(context)
-                                currentPhotoPath = null
+                                draft = draft.setPhoto(null)
+                                failed = false
                             },
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.error),
@@ -207,8 +211,9 @@ fun MochikuEditProfileDialog(
                     )
                     Spacer(Modifier.height(6.dp))
                     OutlinedTextField(
-                        value = username,
-                        onValueChange = { if (it.length <= 28) username = it },
+                        value = draft.username,
+                        enabled = !saving,
+                        onValueChange = { if (it.length <= 28) draft = draft.rename(it) },
                         singleLine = true,
                         placeholder = {
                             Text(
@@ -256,13 +261,17 @@ fun MochikuEditProfileDialog(
                     }
                 }
 
+                if (failed) {
+                    Text(stringResource(KMR.strings.profile_photo_failed), color = colors.error)
+                }
+
                 // Action Buttons
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     OutlinedButton(
-                        onClick = onDismissRequest,
+                        onClick = dismiss,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onSurfaceVariant),
@@ -273,11 +282,16 @@ fun MochikuEditProfileDialog(
 
                     Button(
                         onClick = {
-                            val finalName = username.trim().ifBlank { "Sky" }
-                            MochikuProfileStore.setUsername(context, finalName)
-                            onProfileSaved(finalName, currentPhotoPath)
-                            onDismissRequest()
+                            if (!saving) {
+                                saving = true
+                                scope.launch {
+                                    failed = !passport.saveProfile(draft)
+                                    saving = false
+                                    if (!failed) onDismissRequest()
+                                }
+                            }
                         },
+                        enabled = !saving,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
@@ -294,3 +308,4 @@ fun MochikuEditProfileDialog(
         }
     }
 }
+// KMK <--

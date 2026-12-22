@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more.profile
 
+// KMK -->
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,7 +45,7 @@ import eu.kanade.presentation.components.mochikuCardBorderStroke
 @Composable
 internal fun RecapTopFiveSlide(data: MochikuRecapData) {
     val colorScheme = MaterialTheme.colorScheme
-    val entries = remember(data.topMangaList) { buildTopFiveEntries(data.topMangaList) }
+    val entries = data.topFive
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -234,3 +235,4 @@ private fun TopRankedSeriesCard(
         }
     }
 }
+// KMK <--

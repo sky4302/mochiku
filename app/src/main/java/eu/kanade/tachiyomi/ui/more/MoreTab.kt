@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.more
 
+// KMK -->
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
@@ -21,6 +22,9 @@ import eu.kanade.core.preference.asState
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.more.MoreScreen
+import eu.kanade.presentation.more.profile.MochikuProfileStore
+import eu.kanade.presentation.more.profile.PassportReadingSource
+import eu.kanade.presentation.more.profile.ReaderPassport
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
@@ -52,6 +56,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+// KMK <--
 
 data object MoreTab : Tab {
     @Suppress("unused")
@@ -80,6 +85,7 @@ data object MoreTab : Tab {
         val screenModel = rememberScreenModel { MoreScreenModel() }
         val downloadQueueState by screenModel.downloadQueueState.collectAsState()
         // KMK -->
+        LaunchedEffect(screenModel) { screenModel.passport.recap() }
         val passportStamps by screenModel.passportStamps.collectAsState()
         // KMK <--
         MoreScreen(
@@ -93,6 +99,7 @@ data object MoreTab : Tab {
             showNavHistory = screenModel.showNavHistory,
             // SY <--
             // KMK -->
+            passport = screenModel.passport,
             passportStamps = passportStamps,
             // KMK <--
             onClickDownloadQueue = { navigator.push(DownloadQueueScreen) },
@@ -128,6 +135,8 @@ private class MoreScreenModel(
     uiPreferences: UiPreferences = Injekt.get(),
     // SY <--
     // KMK -->
+    profiles: MochikuProfileStore = Injekt.get(),
+    readings: PassportReadingSource = Injekt.get(),
     getPassportStamps: GetPassportStamps = Injekt.get(),
     // KMK <--
 ) : ScreenModel {
@@ -147,6 +156,7 @@ private class MoreScreenModel(
     val passportStamps: StateFlow<ImmutableList<StampState>> = getPassportStamps.subscribe()
         .map { it.toImmutableList() }
         .stateIn(screenModelScope, SharingStarted.WhileSubscribed(5_000), persistentListOf())
+    val passport = ReaderPassport(screenModelScope, readings, profiles, stamps = passportStamps)
     // KMK <--
 
     init {

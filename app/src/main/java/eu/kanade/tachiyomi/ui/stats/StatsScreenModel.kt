@@ -1,10 +1,14 @@
 package eu.kanade.tachiyomi.ui.stats
 
+// KMK -->
 import androidx.compose.ui.util.fastDistinctBy
 import androidx.compose.ui.util.fastFilter
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import eu.kanade.core.util.fastCountNot
+import eu.kanade.presentation.more.profile.MochikuProfileStore
+import eu.kanade.presentation.more.profile.PassportReadingSource
+import eu.kanade.presentation.more.profile.ReaderPassport
 import eu.kanade.presentation.more.stats.StatsScreenState
 import eu.kanade.presentation.more.stats.components.MangaGridSlot
 import eu.kanade.presentation.more.stats.components.toGridSlot
@@ -18,7 +22,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.transformLatest
@@ -38,6 +44,7 @@ import tachiyomi.domain.track.model.Track
 import tachiyomi.source.local.isLocal
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+// KMK <--
 
 class StatsScreenModel(
     private val downloadManager: DownloadManager = Injekt.get(),
@@ -50,11 +57,20 @@ class StatsScreenModel(
     private val getReadMangaNotInLibraryView: GetReadMangaNotInLibraryView = Injekt.get(),
     // SY <--
     // KMK -->
+    profiles: MochikuProfileStore = Injekt.get(),
+    readings: PassportReadingSource = Injekt.get(),
     private val getPassportStamps: GetPassportStamps = Injekt.get(),
     // KMK <--
 ) : StateScreenModel<StatsScreenState>(StatsScreenState.Loading) {
 
     // KMK -->
+    val passport = ReaderPassport(
+        screenModelScope,
+        readings,
+        profiles,
+        stamps = state.map { (it as? StatsScreenState.Success)?.passportStamps.orEmpty() }.distinctUntilChanged(),
+    )
+
     suspend fun loadGridLibrary(): List<MangaGridSlot> = withContext(Dispatchers.IO) {
         try {
             getLibraryManga.await()

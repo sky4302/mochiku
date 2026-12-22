@@ -109,7 +109,12 @@ fun MangaGridDialog(
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
 
-    val initialSlots = remember(initialCandidates) { seedGridSlots(initialCandidates) }
+    var libraryPool by remember { mutableStateOf<List<MangaGridSlot>?>(null) }
+    val initialSlots = remember(initialCandidates, libraryPool) {
+        seedGridSlots(initialCandidates).ifEmpty {
+            libraryPool.orEmpty().distinctBy { it.mangaId }.take(MANGA_GRID_SLOT_COUNT)
+        }
+    }
     var slots by remember(initialSlots) { mutableStateOf(initialSlots) }
     var layoutMode by remember { mutableStateOf(GridLayoutMode.CLASSIC_3X3) }
     var ratio by remember { mutableStateOf(GridAspectRatio.SQUARE_1_1) }
@@ -123,13 +128,12 @@ fun MangaGridDialog(
     var reorderMode by remember { mutableStateOf(false) }
     var firstSwapIndex by remember { mutableStateOf<Int?>(null) }
     var editingSlotIndex by remember { mutableStateOf<Int?>(null) }
-    var libraryPool by remember { mutableStateOf<List<MangaGridSlot>?>(null) }
     var paletteColors by remember { mutableStateOf(DEFAULT_PALETTE_TOP to DEFAULT_PALETTE_BOTTOM) }
 
     val exportController = rememberHighResExportController()
 
     LaunchedEffect(editingSlotIndex) {
-        if (editingSlotIndex != null && libraryPool == null) {
+        if ((editingSlotIndex != null || initialCandidates.isEmpty()) && libraryPool == null) {
             libraryPool = loadGridLibrary().ifEmpty { initialSlots }
         }
     }

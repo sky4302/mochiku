@@ -1,15 +1,9 @@
 package eu.kanade.presentation.more.stats.components
 
 import eu.kanade.presentation.more.profile.MochikuMangaStat
-import eu.kanade.presentation.more.profile.computeRecapStats
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
-import tachiyomi.domain.history.model.MonthlyHistoryEntry
-import tachiyomi.domain.library.model.LibraryManga
-import tachiyomi.domain.manga.model.Manga
-import java.time.LocalDate
-import java.time.ZoneOffset
 
 class MangaGridModelsTest {
 
@@ -30,57 +24,6 @@ class MangaGridModelsTest {
         slots shouldHaveSize 9
         slots.map { it.mangaId }.distinct() shouldHaveSize 9
         slots.first().mangaId shouldBe 1L
-    }
-
-    @Test
-    fun `computeRecapStats pads gridSeedCandidates from library without duplicates`() {
-        val entries = listOf(
-            MonthlyHistoryEntry(
-                mangaId = 1L,
-                title = "Read One",
-                author = "Auth 1",
-                artist = null,
-                thumbnailUrl = null,
-                sourceId = 1L,
-                isFavorite = false,
-                coverLastModified = 0L,
-                readAtMs = 1_000L,
-                readDurationMs = 60_000L,
-            ),
-        )
-        val library = (1L..11L).map { id ->
-            LibraryManga(
-                manga = Manga.create().copy(
-                    id = id,
-                    source = 1L,
-                    ogTitle = "Library $id",
-                ),
-                categories = listOf(0L),
-                totalChapters = 20L,
-                readCount = id,
-                bookmarkCount = 0L,
-                bookmarkReadCount = 0L,
-                chapterFlags = 0L,
-                latestUpload = 0L,
-                chapterFetchedAt = 0L,
-                lastRead = id * 10L,
-            )
-        }
-
-        val recap = computeRecapStats(
-            entries = entries,
-            libraryMangaList = library,
-            allTimeDurationMs = 60_000L,
-            now = LocalDate.of(2026, 12, 4),
-            zoneId = ZoneOffset.UTC,
-            coverProvider = { null },
-        )
-
-        recap.gridSeedCandidates shouldHaveSize 9
-        recap.gridSeedCandidates.first().mangaId shouldBe 1L
-        recap.gridSeedCandidates.map { it.mangaId }.distinct() shouldHaveSize 9
-        // Highest unread/read library items padded after id 1 (11 down to 4)
-        recap.gridSeedCandidates[1].mangaId shouldBe 11L
     }
 
     @Test

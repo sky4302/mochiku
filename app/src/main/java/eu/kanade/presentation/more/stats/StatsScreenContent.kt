@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more.stats
 
+// KMK -->
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,6 +15,7 @@ import androidx.compose.material.icons.outlined.LocalLibrary
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,10 +23,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.more.profile.PassportDialog
+import eu.kanade.presentation.more.profile.ReaderPassport
 import eu.kanade.presentation.more.stats.components.MangaGridSlot
 import eu.kanade.presentation.more.stats.components.MochikuRecapSection
 import eu.kanade.presentation.more.stats.components.PAGE_STAMPS
 import eu.kanade.presentation.more.stats.components.PassportStampsSection
+import eu.kanade.presentation.more.stats.components.RecapSharePreviewDialog
 import eu.kanade.presentation.more.stats.components.StatsItem
 import eu.kanade.presentation.more.stats.components.StatsOverviewItem
 import eu.kanade.presentation.more.stats.data.StatsData
@@ -36,24 +41,26 @@ import tachiyomi.presentation.core.i18n.stringResource
 import java.util.Locale
 import kotlin.time.DurationUnit
 import kotlin.time.toDuration
+// KMK <--
 
 @Composable
 fun StatsScreenContent(
     state: StatsScreenState.Success,
     paddingValues: PaddingValues,
     // KMK -->
+    passport: ReaderPassport,
     loadGridLibrary: suspend () -> List<MangaGridSlot>,
     // KMK <--
 ) {
-    val none = stringResource(MR.strings.none)
-    val context = LocalContext.current
-    val readDurationString = remember(state.overview.totalReadDuration) {
-        state.overview.totalReadDuration
-            .toDuration(DurationUnit.MILLISECONDS)
-            .toDurationString(context, fallback = none)
-    }
     // KMK -->
-    var requestedSharePage by remember { mutableStateOf<Int?>(null) }
+    val page by passport.page.collectAsState()
+    var shareStamps by remember(page.range) { mutableStateOf(false) }
+    if (shareStamps) {
+        val dismiss = { shareStamps = false }
+        PassportDialog(page, passport::retry, dismiss) { snapshot ->
+            RecapSharePreviewDialog(snapshot = snapshot, initialPage = PAGE_STAMPS, onDismissRequest = dismiss)
+        }
+    }
     // KMK <--
 
     LazyColumn(
@@ -62,14 +69,10 @@ fun StatsScreenContent(
     ) {
         item {
             MochikuRecapSection(
-                readDuration = readDurationString,
-                totalChaptersRead = state.chapters.readChapterCount,
-                libraryCount = state.overview.libraryMangaCount,
                 // KMK -->
+                passport = passport,
                 loadGridLibrary = loadGridLibrary,
                 passportStamps = state.passportStamps,
-                externalSharePage = requestedSharePage,
-                onExternalShareHandled = { requestedSharePage = null },
                 // KMK <--
             )
         }
@@ -78,7 +81,7 @@ fun StatsScreenContent(
             item {
                 PassportStampsSection(
                     stamps = state.passportStamps,
-                    onShareStampsClick = { requestedSharePage = PAGE_STAMPS },
+                    onShareStampsClick = { shareStamps = true },
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
             }

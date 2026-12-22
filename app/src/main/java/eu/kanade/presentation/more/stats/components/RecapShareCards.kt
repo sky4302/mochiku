@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more.stats.components
 
+// KMK -->
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,10 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -52,155 +50,36 @@ import eu.kanade.presentation.components.mochikuCardBorderStroke
 import eu.kanade.presentation.more.profile.ID_CARD_ASPECT
 import eu.kanade.presentation.more.profile.MochikuIdCardBackContent
 import eu.kanade.presentation.more.profile.MochikuIdCardFrontContent
-import eu.kanade.presentation.more.profile.MochikuRecapData
-import eu.kanade.presentation.more.profile.RecapRangeMode
-import eu.kanade.presentation.more.profile.computePeakSharePercent
+import eu.kanade.presentation.more.profile.MochikuMangaStat
+import eu.kanade.presentation.more.profile.PassportReceipt
+import eu.kanade.presentation.more.profile.PassportShare
+import eu.kanade.presentation.more.profile.PassportSnapshot
+import eu.kanade.presentation.more.profile.ReaderProfile
+import eu.kanade.presentation.more.profile.ReceiptItems
+import eu.kanade.presentation.more.profile.SharePrivacy
+import eu.kanade.presentation.more.profile.computeRecapStats
 import eu.kanade.presentation.more.profile.mochikuDotColor
 import eu.kanade.presentation.more.profile.mochikuDotMatrix
-import eu.kanade.presentation.more.profile.resolveReadingTimePersona
+import eu.kanade.presentation.more.profile.thermalPaper
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import tachiyomi.domain.history.model.PassportStamp
 import tachiyomi.domain.history.model.StampState
-import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
 import java.time.LocalDate
-import java.time.format.TextStyle
 import java.util.Locale
-
-data class RecapShareMangaRow(
-    val title: String,
-    val durationFormatted: String,
-    val chaptersRead: Int,
-    val author: String? = null,
-    val cover: MangaCover? = null,
-)
-
-data class RecapShareAuthorRow(
-    val author: String,
-    val durationFormatted: String,
-    val chaptersRead: Int,
-)
-
-data class RecapShareData(
-    val monthLabel: String,
-    val yearMonthCode: String,
-    val username: String,
-    val photoPath: String?,
-    val cardNumber: String,
-    val joinedDate: String,
-    val chaptersRead: Int,
-    val durationFormatted: String,
-    val libraryCount: Int,
-    val topMangaList: List<RecapShareMangaRow>,
-    val topAuthorList: List<RecapShareAuthorRow> = emptyList(),
-    val unlockedStamps: List<StampState> = emptyList(),
-    val isYear: Boolean = false,
-    val favoriteWeekday: String? = null,
-    val peakRangeLabel: String? = null,
-    val peakSharePct: Int = 0,
-    val personaBadge: String? = null,
-    val personaTagline: String? = null,
-    val hourlyBuckets: List<Long> = emptyList(),
-    val hourlyPeakHours: Set<Int> = emptySet(),
-    val rankLabel: String? = null,
-)
-
-internal fun buildRecapShareData(
-    recapData: MochikuRecapData?,
-    rangeMode: RecapRangeMode,
-    username: String,
-    photoPath: String?,
-    cardNumber: String,
-    joinedDate: String,
-    chaptersRead: Int,
-    durationFormatted: String,
-    libraryCount: Int,
-    passportStamps: List<StampState>,
-): RecapShareData {
-    val isYearMode = rangeMode == RecapRangeMode.YEAR
-    val now = LocalDate.now()
-    val monthName = recapData?.monthName ?: now.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
-    val year = recapData?.year ?: now.year
-    val persona = recapData?.let { resolveReadingTimePersona(it.hourlyBuckets, it.hourlyPeakHours) }
-    val peakSharePct = recapData?.let { computePeakSharePercent(it.hourlyBuckets, it.hourlyPeakHours) } ?: 0
-    val rankLabel = when {
-        chaptersRead >= 20 -> "S-RANK"
-        chaptersRead >= 10 -> "A-RANK"
-        else -> "ADVENTURER"
-    }
-    return RecapShareData(
-        monthLabel = if (isYearMode) "$year Annual" else "$monthName $year",
-        yearMonthCode = if (isYearMode) year.toString() else String.format(Locale.US, "%d-%02d", year, now.monthValue),
-        username = username,
-        photoPath = photoPath,
-        cardNumber = cardNumber,
-        joinedDate = joinedDate,
-        chaptersRead = chaptersRead,
-        durationFormatted = durationFormatted,
-        libraryCount = libraryCount,
-        topMangaList = recapData?.topMangaList?.map {
-            RecapShareMangaRow(
-                title = it.title,
-                durationFormatted = it.durationFormatted,
-                chaptersRead = it.chaptersRead,
-                author = it.author,
-                cover = it.cover,
-            )
-        }.orEmpty(),
-        topAuthorList = recapData?.topAuthorList?.map {
-            RecapShareAuthorRow(
-                author = it.author,
-                durationFormatted = it.durationFormatted,
-                chaptersRead = it.chaptersRead,
-            )
-        }.orEmpty(),
-        unlockedStamps = passportStamps.filter { it.isUnlocked },
-        isYear = isYearMode,
-        favoriteWeekday = recapData?.favoriteWeekday,
-        peakRangeLabel = recapData?.hourlyPeakRangeLabel,
-        peakSharePct = peakSharePct,
-        personaBadge = persona?.badgeLabel,
-        personaTagline = persona?.tagline,
-        hourlyBuckets = recapData?.hourlyBuckets.orEmpty(),
-        hourlyPeakHours = recapData?.hourlyPeakHours.orEmpty(),
-        rankLabel = rankLabel,
-    )
-}
-
-private fun RecapShareData.sanitized(hideDetails: Boolean): RecapShareData {
-    if (!hideDetails) return this
-    return copy(
-        username = "Reader",
-        photoPath = null,
-        cardNumber = "••••••••••",
-        topMangaList = topMangaList.mapIndexed { index, row ->
-            row.copy(
-                title = "Series ${index + 1}",
-                author = row.author?.let { "Author ${index + 1}" },
-                cover = null,
-            )
-        },
-        topAuthorList = topAuthorList.mapIndexed { index, row ->
-            row.copy(author = "Author ${index + 1}")
-        },
-    )
-}
 
 @Composable
 fun TopFiveShareCard(
-    data: RecapShareData,
-    hideDetails: Boolean,
+    data: PassportShare,
     modifier: Modifier = Modifier,
 ) {
-    val effective = data.sanitized(hideDetails)
     val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
-    val topFive = remember(effective.topMangaList) { effective.topMangaList.take(5) }
-    val heroChapters = topFive.firstOrNull()?.chaptersRead?.coerceAtLeast(1) ?: 1
+    val topFive = data.topFive
 
     StoryCardShell(
-        monthLabel = effective.monthLabel,
+        monthLabel = data.monthLabel,
         modifier = modifier,
     ) {
         Column(
@@ -214,7 +93,7 @@ fun TopFiveShareCard(
                 border = mochikuCardBorderStroke(),
             ) {
                 Text(
-                    text = "✦ ${effective.chaptersRead} CH · ${effective.rankLabel ?: "ARCHIVE"} ✦",
+                    text = "✦ ${data.receipt.chaptersRead} CH · ${data.rankLabel} ✦",
                     fontFamily = FontFamily.Monospace,
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.Bold,
@@ -223,7 +102,7 @@ fun TopFiveShareCard(
                 )
             }
             Text(
-                text = "${effective.username}'s Top 5",
+                text = "${data.profile.username}'s Top 5",
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Black,
                 color = colorScheme.onBackground,
@@ -247,9 +126,10 @@ fun TopFiveShareCard(
                     )
                 }
             } else {
-                topFive.forEachIndexed { idx, row ->
-                    val isFirst = idx == 0
-                    val ratio = (row.chaptersRead.toFloat() / heroChapters.toFloat()).coerceIn(0.08f, 1f)
+                topFive.forEach { entry ->
+                    val row = entry.stat
+                    val isFirst = entry.rank == 1
+                    val ratio = entry.shareOfHero
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = if (isFirst) colorScheme.surfaceContainerHigh else colorScheme.surfaceContainer,
@@ -268,7 +148,7 @@ fun TopFiveShareCard(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
-                                text = "#${idx + 1}",
+                                text = "#${entry.rank}",
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Black,
                                 fontSize = if (isFirst) 13.sp else 11.sp,
@@ -360,19 +240,17 @@ fun TopFiveShareCard(
 
 @Composable
 fun TempoShareCard(
-    data: RecapShareData,
-    hideDetails: Boolean,
+    data: PassportShare,
     modifier: Modifier = Modifier,
 ) {
-    val effective = data.sanitized(hideDetails)
     val colorScheme = MaterialTheme.colorScheme
-    val buckets = remember(effective.hourlyBuckets) {
-        if (effective.hourlyBuckets.size == 24) effective.hourlyBuckets else List(24) { 0L }
+    val buckets = remember(data.hourlyBuckets) {
+        if (data.hourlyBuckets.size == 24) data.hourlyBuckets else List(24) { 0L }
     }
     val maxWeight = buckets.maxOrNull()?.coerceAtLeast(1L) ?: 1L
 
     StoryCardShell(
-        monthLabel = effective.monthLabel,
+        monthLabel = data.monthLabel,
         modifier = modifier,
     ) {
         Column(
@@ -380,7 +258,7 @@ fun TempoShareCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            effective.favoriteWeekday?.let { day ->
+            data.favoriteWeekday?.let { day ->
                 Text(
                     text = "PEAK DAY · ${day.uppercase(Locale.ENGLISH)}",
                     fontFamily = FontFamily.Monospace,
@@ -392,11 +270,11 @@ fun TempoShareCard(
             }
 
             Text(
-                text = effective.peakRangeLabel ?: "NO PEAK HOUR YET",
+                text = data.peakRangeLabel ?: "NO PEAK HOUR YET",
                 fontFamily = FontFamily.Monospace,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Black,
-                color = if (effective.peakRangeLabel != null) colorScheme.primary else colorScheme.onBackground,
+                color = if (data.peakRangeLabel != null) colorScheme.primary else colorScheme.onBackground,
                 maxLines = 1,
                 softWrap = false,
             )
@@ -420,7 +298,7 @@ fun TempoShareCard(
                     ) {
                         for (hr in 0 until 24) {
                             val value = buckets[hr]
-                            val isPeak = hr in effective.hourlyPeakHours
+                            val isPeak = hr in data.hourlyPeakHours
                             val barH = if (value <= 0L) 3.dp else (6f + 64f * (value.toFloat() / maxWeight.toFloat())).dp
                             Box(
                                 modifier = Modifier
@@ -442,7 +320,7 @@ fun TempoShareCard(
                 }
             }
 
-            effective.personaBadge?.let { badge ->
+            data.personaBadge?.let { badge ->
                 Surface(
                     shape = CircleShape,
                     color = colorScheme.surfaceContainer,
@@ -459,43 +337,31 @@ fun TempoShareCard(
                 }
             }
 
-            if (effective.peakSharePct > 0) {
+            if (data.peakSharePct > 0) {
                 Text(
-                    text = "${effective.peakSharePct}% of reading happened here",
+                    text = "${data.peakSharePct}% of reading happened here",
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = colorScheme.onBackground,
                 )
             }
 
-            StorySummaryStrip(
-                chaptersRead = effective.chaptersRead,
-                durationFormatted = effective.durationFormatted,
-                libraryCount = effective.libraryCount,
-            )
+            StorySummaryStrip(data.receipt)
         }
     }
 }
 
 @Composable
 fun ReceiptShareCard(
-    data: RecapShareData,
-    hideDetails: Boolean,
+    data: PassportShare,
     modifier: Modifier = Modifier,
 ) {
-    val effective = data.sanitized(hideDetails)
     StoryCardShell(
-        monthLabel = effective.monthLabel,
+        monthLabel = data.monthLabel,
         modifier = modifier,
     ) {
         MochikuThermalReceiptPaper(
-            username = effective.username,
-            cardNumberSuffix = if (hideDetails) "••••" else effective.cardNumber.takeLast(4),
-            topMangaList = effective.topMangaList,
-            topAuthorList = effective.topAuthorList,
-            chaptersRead = effective.chaptersRead,
-            durationFormatted = effective.durationFormatted,
-            isYearMode = effective.isYear,
+            receipt = data.receipt,
             modifier = Modifier.fillMaxWidth(0.92f),
         )
     }
@@ -503,13 +369,11 @@ fun ReceiptShareCard(
 
 @Composable
 fun ReaderIdShareCard(
-    data: RecapShareData,
-    hideDetails: Boolean,
+    data: PassportShare,
     modifier: Modifier = Modifier,
     onImageReadyChanged: (Boolean) -> Unit = {},
 ) {
-    val effective = data.sanitized(hideDetails)
-    val avatarPath = effective.photoPath
+    val avatarPath = data.profile.photoPath
     var avatarLoaded by remember(avatarPath) { mutableStateOf(avatarPath == null) }
 
     LaunchedEffect(avatarPath, avatarLoaded) {
@@ -517,7 +381,7 @@ fun ReaderIdShareCard(
     }
 
     StoryCardShell(
-        monthLabel = effective.monthLabel,
+        monthLabel = data.monthLabel,
         modifier = modifier,
     ) {
         Column(
@@ -538,47 +402,30 @@ fun ReaderIdShareCard(
                     ),
             ) {
                 MochikuIdCardFrontContent(
-                    username = effective.username,
+                    username = data.profile.username,
                     photoPath = avatarPath,
-                    cardNumber = effective.cardNumber,
-                    joinedDate = effective.joinedDate,
+                    cardNumber = data.profile.cardNumber,
+                    joinedDate = data.profile.joinedDate,
                     onEditProfileClick = null,
                     hintText = "MOCHIKU PASSPORT",
                     disableHardwareBitmap = true,
                     onAvatarSettled = { avatarLoaded = true },
-                    recentStamps = effective.unlockedStamps,
+                    recentStamps = data.unlockedStamps,
                 )
             }
 
-            StorySummaryStrip(
-                chaptersRead = effective.chaptersRead,
-                durationFormatted = effective.durationFormatted,
-                libraryCount = effective.libraryCount,
-            )
+            StorySummaryStrip(data.receipt)
         }
     }
 }
 
 @Composable
 fun BarcodeShareCard(
-    data: RecapShareData,
-    hideDetails: Boolean,
+    data: PassportShare,
     modifier: Modifier = Modifier,
 ) {
-    val effective = data.sanitized(hideDetails)
-    val barcodePayload = if (hideDetails) {
-        "MKU-${effective.yearMonthCode}-MASKED"
-    } else {
-        "MFY${effective.yearMonthCode} ${effective.cardNumber}"
-    }
-    val barcodeLabel = if (hideDetails) {
-        "MKU-${effective.yearMonthCode}-••••"
-    } else {
-        "MFY ${effective.yearMonthCode}  ${effective.cardNumber.takeLast(8).chunked(4).joinToString(" ")}"
-    }
-
     StoryCardShell(
-        monthLabel = effective.monthLabel,
+        monthLabel = data.monthLabel,
         modifier = modifier,
     ) {
         Column(
@@ -599,39 +446,29 @@ fun BarcodeShareCard(
                     ),
             ) {
                 MochikuIdCardBackContent(
-                    cardNumber = effective.cardNumber,
-                    username = effective.username,
+                    barcode = data.barcode,
+                    username = data.profile.username,
                     isScanning = false,
                     isVerified = false,
-                    barcodePayload = barcodePayload,
-                    barcodeLabel = barcodeLabel,
-                    statusText = "${effective.chaptersRead} CHAPTERS VERIFIED",
+                    statusText = "${data.receipt.chaptersRead} CHAPTERS VERIFIED",
                 )
             }
 
-            StorySummaryStrip(
-                chaptersRead = effective.chaptersRead,
-                durationFormatted = effective.durationFormatted,
-                libraryCount = effective.libraryCount,
-            )
+            StorySummaryStrip(data.receipt)
         }
     }
 }
 
 @Composable
 fun StampsShareCard(
-    data: RecapShareData,
-    hideDetails: Boolean,
+    data: PassportShare,
     modifier: Modifier = Modifier,
 ) {
-    val effective = data.sanitized(hideDetails)
-    val earnedStamps = remember(effective.unlockedStamps) {
-        effective.unlockedStamps.filter { it.isUnlocked }
-    }
+    val earnedStamps = data.unlockedStamps
     val colorScheme = MaterialTheme.colorScheme
 
     StoryCardShell(
-        monthLabel = effective.monthLabel,
+        monthLabel = data.monthLabel,
         modifier = modifier,
     ) {
         Surface(
@@ -649,7 +486,7 @@ fun StampsShareCard(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = "${effective.username.uppercase()}'S STAMPS",
+                        text = "${data.profile.username.uppercase()}'S STAMPS",
                         fontFamily = FontFamily.Monospace,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
@@ -747,11 +584,7 @@ private fun StoryCardShell(
 }
 
 @Composable
-private fun StorySummaryStrip(
-    chaptersRead: Int,
-    durationFormatted: String,
-    libraryCount: Int,
-) {
+private fun StorySummaryStrip(receipt: PassportReceipt) {
     val colorScheme = MaterialTheme.colorScheme
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -765,9 +598,9 @@ private fun StorySummaryStrip(
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-            StoryStatMetric(value = durationFormatted, label = "TIME")
-            StoryStatMetric(value = "$chaptersRead", label = "CHAPTERS")
-            StoryStatMetric(value = "$libraryCount", label = "TITLES")
+            StoryStatMetric(value = receipt.durationFormatted, label = "TIME")
+            StoryStatMetric(value = receipt.chaptersRead.toString(), label = "CHAPTERS")
+            StoryStatMetric(value = receipt.libraryCount.toString(), label = "TITLES")
         }
     }
 }
@@ -796,37 +629,13 @@ private fun StoryStatMetric(value: String, label: String) {
 /** Shared vintage serrated thermal receipt card reused by both the Stats dialog and 9:16 Share Card. */
 @Composable
 internal fun MochikuThermalReceiptPaper(
-    username: String,
-    cardNumberSuffix: String,
-    topMangaList: List<RecapShareMangaRow>,
-    chaptersRead: Int,
-    durationFormatted: String,
+    receipt: PassportReceipt,
     modifier: Modifier = Modifier,
-    topAuthorList: List<RecapShareAuthorRow> = emptyList(),
-    isYearMode: Boolean = false,
     footerContent: @Composable ColumnScope.() -> Unit = {},
 ) {
     Box(
         modifier = modifier
-            .drawBehind {
-                val teethCount = 14
-                val teethHeight = 12.dp.toPx()
-                val path = Path().apply {
-                    moveTo(0f, 0f)
-                    lineTo(size.width, 0f)
-                    lineTo(size.width, size.height - teethHeight)
-                    val toothWidth = size.width / teethCount
-                    for (i in teethCount downTo 1) {
-                        val midX = (i - 0.5f) * toothWidth
-                        val startX = (i - 1) * toothWidth
-                        lineTo(midX, size.height)
-                        lineTo(startX, size.height - teethHeight)
-                    }
-                    close()
-                }
-                drawPath(path, color = Color(0xFFF6F6F4))
-                drawPath(path, color = Color(0x2B000000), style = Stroke(width = 1.dp.toPx()))
-            }
+            .thermalPaper(detailed = false)
             .padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 28.dp),
     ) {
         Column(
@@ -853,8 +662,8 @@ internal fun MochikuThermalReceiptPaper(
                 color = Color(0xFF888888),
             )
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("READER: $username", fontFamily = FontFamily.Monospace, fontSize = 10.sp, color = Color.Black)
-                Text("TXN: #$cardNumberSuffix", fontFamily = FontFamily.Monospace, fontSize = 10.sp, color = Color.Black)
+                Text("READER: ${receipt.username}", fontFamily = FontFamily.Monospace, fontSize = 10.sp, color = Color.Black)
+                Text("TXN: #${receipt.cardNumberSuffix}", fontFamily = FontFamily.Monospace, fontSize = 10.sp, color = Color.Black)
             }
             Text(
                 text = "--------------------------------------",
@@ -862,47 +671,7 @@ internal fun MochikuThermalReceiptPaper(
                 color = Color(0xFF888888),
             )
 
-            if (topAuthorList.isNotEmpty()) {
-                Text(
-                    text = "TOP AUTHORS",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.Black,
-                    color = Color(0xFF444444),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                topAuthorList.take(4).forEach { item ->
-                    ReceiptItemRow(
-                        label = "${item.chaptersRead}x ${item.author}",
-                        trailing = "- ${item.durationFormatted}",
-                    )
-                }
-                Text(
-                    text = "TOP MANGA",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.Black,
-                    color = Color(0xFF444444),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-
-            if (topMangaList.isNotEmpty()) {
-                val maxMangaRows = if (topAuthorList.isNotEmpty()) 5 else 8
-                topMangaList.take(maxMangaRows).forEach { item ->
-                    ReceiptItemRow(
-                        label = "${item.chaptersRead}x ${item.title}",
-                        trailing = "- ${item.durationFormatted}",
-                    )
-                }
-            } else {
-                Text(
-                    text = "No reading history recorded this ${if (isYearMode) "year" else "month"}.",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    color = Color(0xFF666666),
-                )
-            }
+            ReceiptItems(receipt, detailed = false)
 
             Text(
                 text = "--------------------------------------",
@@ -911,11 +680,11 @@ internal fun MochikuThermalReceiptPaper(
             )
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("TOTAL CHAPTERS:", fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = Color.Black)
-                Text("$chaptersRead", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = Color.Black)
+                Text("${receipt.chaptersRead}", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = Color.Black)
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("READ DURATION:", fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = Color.Black)
-                Text(durationFormatted, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = Color.Black)
+                Text(receipt.durationFormatted, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = Color.Black)
             }
             Text(
                 text = "--------------------------------------",
@@ -941,52 +710,24 @@ internal fun MochikuThermalReceiptPaper(
     }
 }
 
-@Composable
-private fun ReceiptItemRow(
-    label: String,
-    trailing: String,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 10.5.sp,
-            color = Color(0xFF222222),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = trailing,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color(0xFF444444),
-        )
-    }
-}
-
-private val SampleShareData = RecapShareData(
-    monthLabel = "November 2026",
-    yearMonthCode = "2026-11",
-    username = "Fify",
-    photoPath = null,
-    cardNumber = "61280033952",
-    joinedDate = "10 Nov 2026",
-    chaptersRead = 42,
-    durationFormatted = "6h 18m",
-    libraryCount = 128,
-    topMangaList = listOf(
-        RecapShareMangaRow("One Piece", "2h 10m", 15),
-        RecapShareMangaRow("Sakamoto Days", "1h 45m", 12),
-        RecapShareMangaRow("Kagurabachi", "1h 12m", 9),
+private val SampleSnapshot = PassportSnapshot(
+    profile = ReaderProfile("Fify", null, "61280033952", "10 Nov 2026"),
+    data = computeRecapStats(
+        entries = emptyList(),
+        libraryMangaList = emptyList(),
+        allTimeDurationMs = 0,
+        now = LocalDate.of(2026, 11, 10),
+    ).copy(
+        monthChaptersRead = 42,
+        monthDurationFormatted = "6h 18m",
+        libraryCount = 128,
+        topMangaList = listOf(
+            MochikuMangaStat(1, "One Piece", null, null, 15, 7_800_000),
+            MochikuMangaStat(2, "Sakamoto Days", null, null, 12, 6_300_000),
+            MochikuMangaStat(3, "Kagurabachi", null, null, 9, 4_320_000),
+        ),
     ),
-    unlockedStamps = listOf(
+    stamps = listOf(
         StampState(PassportStamp.FIRST_PAGE, 1, 1, unlockedAt = 1_794_300_000_000L, isSeen = true),
         StampState(PassportStamp.BOOKWORM_100, 100, 100, unlockedAt = 1_794_310_000_000L, isSeen = true),
         StampState(PassportStamp.STREAK_7, 7, 7, unlockedAt = 1_794_320_000_000L, isSeen = true),
@@ -997,7 +738,7 @@ private val SampleShareData = RecapShareData(
 @Composable
 private fun ReceiptShareCardPreview() {
     TachiyomiPreviewTheme {
-        ReceiptShareCard(data = SampleShareData, hideDetails = false)
+        ReceiptShareCard(data = SampleSnapshot.share(SharePrivacy.Visible))
     }
 }
 
@@ -1005,7 +746,7 @@ private fun ReceiptShareCardPreview() {
 @Composable
 private fun ReaderIdShareCardPreview() {
     TachiyomiPreviewTheme {
-        ReaderIdShareCard(data = SampleShareData, hideDetails = false)
+        ReaderIdShareCard(data = SampleSnapshot.share(SharePrivacy.Visible))
     }
 }
 
@@ -1013,7 +754,7 @@ private fun ReaderIdShareCardPreview() {
 @Composable
 private fun BarcodeShareCardPreview() {
     TachiyomiPreviewTheme {
-        BarcodeShareCard(data = SampleShareData, hideDetails = true)
+        BarcodeShareCard(data = SampleSnapshot.share(SharePrivacy.Hidden))
     }
 }
 
@@ -1021,6 +762,7 @@ private fun BarcodeShareCardPreview() {
 @Composable
 private fun StampsShareCardPreview() {
     TachiyomiPreviewTheme {
-        StampsShareCard(data = SampleShareData, hideDetails = false)
+        StampsShareCard(data = SampleSnapshot.share(SharePrivacy.Visible))
     }
 }
+// KMK <--

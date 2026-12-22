@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more.profile
 
+// KMK -->
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -314,13 +315,11 @@ internal fun MochikuIdCardFrontContent(
 
 @Composable
 internal fun MochikuIdCardBackContent(
-    cardNumber: String,
+    barcode: PassportBarcode,
     username: String,
     isScanning: Boolean = false,
     isVerified: Boolean = false,
     scanProgress: Float = 0f,
-    barcodePayload: String = "MFY2026-11 $cardNumber",
-    barcodeLabel: String = "MFY 2026 - 11  ${cardNumber.takeLast(8).chunked(4).joinToString(" ")}",
     statusText: String? = if (isVerified) {
         "OPENING RECAP..."
     } else if (isScanning) {
@@ -331,8 +330,8 @@ internal fun MochikuIdCardBackContent(
     ribbonText: String = "$username's CARD",
     barcodeOverlay: (@Composable () -> Unit)? = null,
 ) {
-    val barcodeBits = remember(barcodePayload) {
-        Code128Encoder.encode(barcodePayload)
+    val barcodeBits = remember(barcode.payload) {
+        Code128Encoder.encode(barcode.payload)
     }
     val barcodeBarColor = MaterialTheme.colorScheme.onSurface
 
@@ -411,7 +410,7 @@ internal fun MochikuIdCardBackContent(
                 Spacer(Modifier.height(6.dp))
 
                 Text(
-                    text = barcodeLabel,
+                    text = barcode.label,
                     color = if (isVerified) Color(0xFF52FF7A) else MaterialTheme.colorScheme.onSurfaceVariant,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 10.sp,
@@ -753,3 +752,4 @@ private object Code128Encoder {
         return bits.toBooleanArray()
     }
 }
+// KMK <--

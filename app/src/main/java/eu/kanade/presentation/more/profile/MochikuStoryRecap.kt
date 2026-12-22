@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more.profile
 
+// KMK -->
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -42,14 +43,15 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -81,36 +83,59 @@ import eu.kanade.presentation.more.stats.components.PAGE_TEMPO
 import eu.kanade.presentation.more.stats.components.PAGE_TOP_FIVE
 import eu.kanade.presentation.more.stats.components.PassportStampBadge
 import eu.kanade.presentation.more.stats.components.RecapSharePreviewDialog
-import eu.kanade.presentation.more.stats.components.buildRecapShareData
 import eu.kanade.tachiyomi.R
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import tachiyomi.domain.history.model.StampState
-import java.time.LocalDate
+import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
+import tachiyomi.presentation.core.i18n.stringResource
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.sin
 
 private const val TOTAL_RECAP_SLIDES = 9
 
+// A launch while reading history stays dismissible and cannot queue a second dialog.
+@Composable
+internal fun PassportDialog(
+    page: PassportPage,
+    retry: () -> Unit,
+    onDismiss: () -> Unit,
+    content: @Composable (PassportSnapshot) -> Unit,
+) {
+    if (page is PassportPage.Ready) {
+        content(remember(page.range) { page.snapshot })
+        return
+    }
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(shape = RoundedCornerShape(18.dp)) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (page is PassportPage.Failed) {
+                    OutlinedButton(onClick = retry) { Text(stringResource(KMR.strings.recap_retry)) }
+                } else {
+                    CircularProgressIndicator()
+                    Text(stringResource(MR.strings.loading))
+                }
+                TextButton(onClick = onDismiss) { Text(stringResource(MR.strings.action_close)) }
+            }
+        }
+    }
+}
+
 @Composable
 fun MochikuStoryRecapDialog(
-    username: String,
-    photoPath: String?,
-    cardNumber: String,
-    joinedDate: String,
-    readDuration: String,
-    totalChaptersRead: Int,
-    libraryCount: Int,
+    recap: PassportSnapshot,
     onDismissRequest: () -> Unit,
-    recentStamps: List<StampState> = emptyList(),
     startWithCardVerify: Boolean = false,
-    rangeMode: RecapRangeMode = RecapRangeMode.MONTH,
 ) {
-    // Query reading history from Komikku's SQLite database for the requested Month or Year range
-    val recapData by produceState<MochikuRecapData?>(initialValue = null, rangeMode) {
-        value = MochikuRecapDataEngine.loadRecap(rangeMode)
-    }
+    val (username, photoPath, cardNumber, joinedDate) = recap.profile
+    val recentStamps = recap.unlockedStamps
+    val data = recap.data
 
     var isCardVerified by remember(startWithCardVerify) { mutableStateOf(!startWithCardVerify) }
     var currentSlide by remember { mutableIntStateOf(0) }
@@ -161,8 +186,6 @@ fun MochikuStoryRecapDialog(
                 .background(backgroundColor)
                 .clipToBounds(),
         ) {
-            val data = recapData
-
             // Per-section animated monochrome word watermark layer
             RecapSectionBackground(
                 isCardVerified = isCardVerified,
@@ -184,11 +207,7 @@ fun MochikuStoryRecapDialog(
                     ),
             )
 
-            val stageKey = when {
-                !isCardVerified -> 0
-                data == null -> 1
-                else -> 2
-            }
+            val stageKey = if (isCardVerified) 1 else 0
 
             AnimatedContent(
                 targetState = stageKey,
@@ -252,6 +271,7 @@ fun MochikuStoryRecapDialog(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 RecapCardVerifyStage(
+                                    barcode = recap.barcode,
                                     username = username,
                                     photoPath = photoPath,
                                     cardNumber = cardNumber,
@@ -263,25 +283,7 @@ fun MochikuStoryRecapDialog(
                         }
                     }
 
-                    1 -> {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(14.dp),
-                            ) {
-                                CircularProgressIndicator(color = colorScheme.primary, modifier = Modifier.size(36.dp))
-                                Text(
-                                    text = "Analyzing reading history...",
-                                    color = onBackgroundColor.copy(alpha = 0.7f),
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 12.sp,
-                                )
-                            }
-                        }
-                    }
-
                     else -> {
-                        val loadedData = data ?: return@AnimatedContent
                         Box(modifier = Modifier.fillMaxSize()) {
                             // Tap Navigation Overlay (Left 30% = Prev, Right 70% = Next)
                             Row(modifier = Modifier.fillMaxSize()) {
@@ -322,7 +324,7 @@ fun MochikuStoryRecapDialog(
                                 label = "recapSceneTransition",
                             ) { targetSlide ->
                                 if (targetSlide == 4) {
-                                    RecapCoverGridSlide(loadedData)
+                                    RecapCoverGridSlide(data)
                                 } else {
                                     Box(
                                         modifier = Modifier
@@ -336,28 +338,23 @@ fun MochikuStoryRecapDialog(
                                                 username,
                                                 photoPath,
                                                 joinedDate,
-                                                loadedData.allTimeDurationMs,
+                                                data.allTimeDurationMs,
                                             )
-                                            1 -> SlideMonthProgress(
-                                                periodTitle = loadedData.periodDisplayTitle,
-                                                isYearMode = loadedData.isYearMode,
-                                                chaptersRead = loadedData.monthChaptersRead,
-                                            )
-                                            2 -> SlideFavoriteWeekday(loadedData)
-                                            3 -> RecapReadingTempoSlide(loadedData)
-                                            5 -> RecapTopFiveSlide(loadedData)
-                                            6 -> SlideMilestoneChapters(loadedData)
+                                            1 -> SlideMonthProgress(data)
+                                            2 -> SlideFavoriteWeekday(data)
+                                            3 -> RecapReadingTempoSlide(data)
+                                            5 -> RecapTopFiveSlide(data)
+                                            6 -> SlideMilestoneChapters(data)
                                             7 -> RecapThermalReceiptSlide(
-                                                username = username,
-                                                cardNumber = cardNumber,
-                                                data = loadedData,
+                                                receipt = recap.receipt,
+                                                periodTitle = data.periodDisplayTitle,
                                                 onContinue = ::advanceSlide,
                                             )
                                             8 -> SlideConclusion(
                                                 username = username,
                                                 cardNumber = cardNumber,
                                                 joinedDate = joinedDate,
-                                                periodTitle = loadedData.periodDisplayTitle,
+                                                periodTitle = data.periodDisplayTitle,
                                                 photoPath = photoPath,
                                                 recentStamps = recentStamps,
                                                 onFinish = onDismissRequest,
@@ -431,11 +428,7 @@ fun MochikuStoryRecapDialog(
                                                 )
                                             }
                                         }
-                                        val headerPeriod = if (loadedData.isYearMode) {
-                                            "${loadedData.year} Annual"
-                                        } else {
-                                            "${loadedData.monthName} ${loadedData.year}"
-                                        }
+                                        val headerPeriod = data.periodLabel
                                         Text(
                                             text = "Mochiku Recap · $headerPeriod",
                                             fontSize = 12.sp,
@@ -487,34 +480,9 @@ fun MochikuStoryRecapDialog(
                 }
             }
 
-            if (sharePreviewInitialPage != null && data != null) {
-                val shareData = remember(
-                    data,
-                    rangeMode,
-                    username,
-                    photoPath,
-                    cardNumber,
-                    joinedDate,
-                    totalChaptersRead,
-                    readDuration,
-                    libraryCount,
-                    recentStamps,
-                ) {
-                    buildRecapShareData(
-                        recapData = data,
-                        rangeMode = rangeMode,
-                        username = username,
-                        photoPath = photoPath,
-                        cardNumber = cardNumber,
-                        joinedDate = joinedDate,
-                        chaptersRead = data.monthChaptersRead,
-                        durationFormatted = data.monthDurationFormatted,
-                        libraryCount = data.libraryCount,
-                        passportStamps = recentStamps,
-                    )
-                }
+            if (sharePreviewInitialPage != null) {
                 RecapSharePreviewDialog(
-                    data = shareData,
+                    snapshot = recap,
                     initialPage = sharePreviewInitialPage!!,
                     onDismissRequest = { sharePreviewInitialPage = null },
                 )
@@ -529,6 +497,7 @@ fun MochikuStoryRecapDialog(
  */
 @Composable
 private fun RecapCardVerifyStage(
+    barcode: PassportBarcode,
     username: String,
     photoPath: String?,
     cardNumber: String,
@@ -645,7 +614,7 @@ private fun RecapCardVerifyStage(
                         .graphicsLayer { rotationY = 180f },
                 ) {
                     MochikuIdCardBackContent(
-                        cardNumber = cardNumber,
+                        barcode = barcode,
                         username = username,
                         isScanning = isScanning,
                         isVerified = isVerified,
@@ -910,15 +879,12 @@ private fun SlideJourney(
 
 /** Slide 2: Month or Year Pace (Real calendar progress with animated 2-decimal count-up) */
 @Composable
-private fun SlideMonthProgress(
-    periodTitle: String,
-    isYearMode: Boolean,
-    chaptersRead: Int,
-) {
-    val today = remember { LocalDate.now() }
-    val currentDay = if (isYearMode) today.dayOfYear else today.dayOfMonth
-    val totalDays = (if (isYearMode) today.lengthOfYear() else today.lengthOfMonth()).coerceAtLeast(1)
-    val periodNoun = if (isYearMode) "year" else "month"
+private fun SlideMonthProgress(data: MochikuRecapData) {
+    val periodTitle = data.periodDisplayTitle
+    val chaptersRead = data.monthChaptersRead
+    val currentDay = data.currentDay
+    val totalDays = data.totalDays
+    val periodNoun = data.periodNoun
     val targetProgress = (currentDay.toFloat() / totalDays.toFloat()).coerceIn(0f, 1f)
     val targetPercentage = targetProgress * 100f
 
@@ -1166,13 +1132,7 @@ private fun SlideMilestoneChapters(data: MochikuRecapData) {
                     .padding(horizontal = 20.dp, vertical = 8.dp),
             ) {
                 Text(
-                    text = if (chapters >= 20) {
-                        "✦ S-RANK OTAKU RATING ✦"
-                    } else if (chapters >= 10) {
-                        "✦ A-RANK READER STATUS ✦"
-                    } else {
-                        "✦ ADVENTURER STATUS ✦"
-                    },
+                    text = "✦ ${data.rank.milestone} ✦",
                     fontSize = 12.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.ExtraBold,
@@ -1331,3 +1291,4 @@ internal fun StoryAvatar(photoPath: String?, size: Int) {
         }
     }
 }
+// KMK <--

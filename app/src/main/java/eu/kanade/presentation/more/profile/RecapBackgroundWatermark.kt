@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more.profile
 
+// KMK -->
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -290,9 +291,7 @@ private fun ReadingTempoBackground(
     strongAlpha: Float,
 ) {
     val peakLabel = data?.hourlyPeakRangeLabel ?: "MOCHIKU TEMPO"
-    val persona = remember(data?.hourlyBuckets, data?.hourlyPeakHours) {
-        data?.let { resolveReadingTimePersona(it.hourlyBuckets, it.hourlyPeakHours)?.badgeLabel }
-    } ?: "24H RHYTHM"
+    val persona = data?.persona?.badgeLabel ?: "24H RHYTHM"
     Box(
         modifier = Modifier.fillMaxSize().clipToBounds(),
         contentAlignment = Alignment.Center,
@@ -378,11 +377,7 @@ private fun MilestoneBackground(
     strongAlpha: Float,
 ) {
     val chapters = data?.monthChaptersRead ?: 0
-    val rankLabel = when {
-        chapters >= 20 -> "S-RANK"
-        chapters >= 10 -> "A-RANK"
-        else -> "ADVENTURER"
-    }
+    val rankLabel = (data?.rank ?: ReaderRank.Adventurer).label
     Box(
         modifier = Modifier.fillMaxSize().clipToBounds(),
         contentAlignment = Alignment.Center,
@@ -689,3 +684,4 @@ private fun SeamlessVerticalMarqueeRail(
         )
     }
 }
+// KMK <--

@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more.settings.screen
 
+// KMK -->
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -46,6 +47,7 @@ import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,7 +56,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.ColorUtils
@@ -81,9 +82,15 @@ import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
+import uy.kohesive.injekt.injectLazy
 import cafe.adriel.voyager.core.screen.Screen as VoyagerScreen
+// KMK <--
 
 object SettingsMainScreen : Screen() {
+    // KMK -->
+    private val profiles by injectLazy<MochikuProfileStore>()
+
+    // KMK <--
     @Suppress("unused")
     private fun readResolve(): Any = SettingsMainScreen
 
@@ -225,9 +232,10 @@ object SettingsMainScreen : Screen() {
         onBackClick: () -> Unit,
         onSearchClick: () -> Unit,
     ) {
-        val context = LocalContext.current
         val colorScheme = MaterialTheme.colorScheme
-        val photoPath = remember(context) { MochikuProfileStore.getPhotoPath(context) }
+        // KMK -->
+        val photoPath = profiles.profile.collectAsState().value.photoPath
+        // KMK <--
 
         Row(
             modifier = Modifier

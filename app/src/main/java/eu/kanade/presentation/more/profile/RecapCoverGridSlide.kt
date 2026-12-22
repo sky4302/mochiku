@@ -138,7 +138,9 @@ internal fun RecapCoverGridSlide(data: MochikuRecapData) {
     }
 
     val masonryTiles = remember(data.topMangaList, hero?.mangaId) {
-        buildFullBleedMasonryTiles(buildCoverGridTiles(data))
+        // KMK -->
+        buildFullBleedMasonryTiles(data.coverGridTiles)
+        // KMK <--
     }
 
     if (hero == null) {

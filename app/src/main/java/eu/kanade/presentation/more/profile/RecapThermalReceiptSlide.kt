@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more.profile
 
+// KMK -->
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -66,12 +67,10 @@ private val ReceiptTimestampFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy 
  */
 @Composable
 internal fun RecapThermalReceiptSlide(
-    username: String,
-    cardNumber: String,
-    data: MochikuRecapData,
+    receipt: PassportReceipt,
+    periodTitle: String,
     onContinue: () -> Unit,
 ) {
-    val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
     val receiptSlideY = remember { Animatable(-80f) }
     val receiptAlpha = remember { Animatable(0f) }
@@ -109,30 +108,7 @@ internal fun RecapThermalReceiptSlide(
                     translationY = receiptSlideY.value
                     alpha = receiptAlpha.value
                 }
-                .drawBehind {
-                    val teethCount = 16
-                    val teethHeight = 10.dp.toPx()
-                    val toothWidth = size.width / teethCount
-                    val path = Path().apply {
-                        moveTo(0f, teethHeight)
-                        for (i in 0 until teethCount) {
-                            lineTo((i + 0.5f) * toothWidth, 0f)
-                            lineTo((i + 1) * toothWidth, teethHeight)
-                        }
-                        lineTo(size.width, size.height - teethHeight)
-                        for (i in teethCount downTo 1) {
-                            lineTo((i - 0.5f) * toothWidth, size.height)
-                            lineTo((i - 1) * toothWidth, size.height - teethHeight)
-                        }
-                        close()
-                    }
-                    drawPath(path, color = ReceiptPaperColor)
-                    drawPath(
-                        path,
-                        color = Color(0x2B000000),
-                        style = Stroke(width = 1.dp.toPx()),
-                    )
-                }
+                .thermalPaper(detailed = true)
                 .padding(horizontal = 18.dp, vertical = 20.dp),
         ) {
             Column(
@@ -151,7 +127,7 @@ internal fun RecapThermalReceiptSlide(
                     color = ReceiptInkPrimary,
                 )
                 Text(
-                    text = "${data.periodDisplayTitle} recap · $username (#${cardNumber.takeLast(4)})",
+                    text = "$periodTitle recap · ${receipt.username} (#${receipt.cardNumberSuffix})",
                     fontFamily = FontFamily.Monospace,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -168,120 +144,7 @@ internal fun RecapThermalReceiptSlide(
 
                 ReceiptSeparator()
 
-                if (data.topAuthorList.isNotEmpty()) {
-                    ReceiptSectionHeader("Top Authors")
-                    data.topAuthorList.forEach { item ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFFE3DFD6))
-                                    .border(0.5.dp, Color(0x44000000), CircleShape),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = item.author.firstOrNull()?.uppercaseChar()?.toString() ?: "?",
-                                    fontSize = 9.5.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
-                                    color = ReceiptInkPrimary,
-                                )
-                            }
-                            Spacer(Modifier.width(7.dp))
-                            Text(
-                                text = "${item.chaptersRead}x ${item.author}",
-                                fontSize = 10.5.sp,
-                                fontFamily = FontFamily.Monospace,
-                                color = ReceiptInkPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = "~ ${item.durationFormatted}",
-                                fontSize = 10.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                color = ReceiptInkSecondary,
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(4.dp))
-                }
-
-                ReceiptSectionHeader("Top Manga")
-                if (data.topMangaList.isNotEmpty()) {
-                    data.topMangaList.forEach { item ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(Color(0xFFE3DFD6))
-                                    .border(0.5.dp, Color(0x44000000), RoundedCornerShape(4.dp)),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (item.cover != null) {
-                                    val req = remember(item.cover) {
-                                        ImageRequest.Builder(context).data(item.cover).size(64).build()
-                                    }
-                                    AsyncImage(
-                                        model = req,
-                                        contentDescription = item.title,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Book,
-                                        contentDescription = null,
-                                        tint = ReceiptInkSecondary,
-                                        modifier = Modifier.size(12.dp),
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.width(7.dp))
-                            Text(
-                                text = "${item.chaptersRead}x ${item.title}",
-                                fontSize = 10.5.sp,
-                                fontFamily = FontFamily.Monospace,
-                                color = ReceiptInkPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = "~ ${item.durationFormatted}",
-                                fontSize = 10.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                color = ReceiptInkSecondary,
-                            )
-                        }
-                    }
-                } else {
-                    Text(
-                        text = "No reading history recorded this ${data.periodNoun}.",
-                        fontSize = 10.5.sp,
-                        fontFamily = FontFamily.Monospace,
-                        color = ReceiptInkSecondary,
-                        modifier = Modifier.padding(vertical = 6.dp),
-                    )
-                }
+                ReceiptItems(receipt, detailed = true)
 
                 ReceiptSeparator()
 
@@ -290,14 +153,14 @@ internal fun RecapThermalReceiptSlide(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(
-                        text = "Total : ${data.monthDurationFormatted} playtime",
+                        text = "Total : ${receipt.durationFormatted} playtime",
                         fontFamily = FontFamily.Monospace,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = ReceiptInkPrimary,
                     )
                     Text(
-                        text = "${data.monthChaptersRead} chapters · ${data.libraryCount} titles in library",
+                        text = "${receipt.chaptersRead} chapters · ${receipt.libraryCount} titles in library",
                         fontFamily = FontFamily.Monospace,
                         fontSize = 10.sp,
                         color = ReceiptInkSecondary,
@@ -346,7 +209,18 @@ internal fun RecapThermalReceiptSlide(
 }
 
 @Composable
-private fun ReceiptSectionHeader(title: String) {
+private fun ReceiptSectionHeader(title: String, detailed: Boolean) {
+    if (!detailed) {
+        Text(
+            text = title.uppercase(),
+            fontFamily = FontFamily.Monospace,
+            fontSize = 9.5.sp,
+            fontWeight = FontWeight.Black,
+            color = Color(0xFF444444),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        return
+    }
     Text(
         text = title,
         fontSize = 13.sp,
@@ -369,3 +243,130 @@ private fun ReceiptSeparator() {
         maxLines = 1,
     )
 }
+
+internal fun Modifier.thermalPaper(detailed: Boolean) = drawBehind {
+    val teeth = if (detailed) 16 else 14
+    val height = (if (detailed) 10.dp else 12.dp).toPx()
+    val width = size.width / teeth
+    val paper = Path().apply {
+        if (detailed) {
+            moveTo(0f, height)
+            for (i in 0 until teeth) {
+                lineTo((i + 0.5f) * width, 0f)
+                lineTo((i + 1) * width, height)
+            }
+        } else {
+            moveTo(0f, 0f)
+            lineTo(size.width, 0f)
+        }
+        lineTo(size.width, size.height - height)
+        for (i in teeth downTo 1) {
+            lineTo((i - 0.5f) * width, size.height)
+            lineTo((i - 1) * width, size.height - height)
+        }
+        close()
+    }
+    drawPath(paper, color = if (detailed) ReceiptPaperColor else Color(0xFFF6F6F4))
+    drawPath(paper, color = Color(0x2B000000), style = Stroke(width = 1.dp.toPx()))
+}
+
+@Composable
+internal fun ReceiptItems(receipt: PassportReceipt, detailed: Boolean) {
+    val context = LocalContext.current
+    if (receipt.authors.isNotEmpty()) {
+        ReceiptSectionHeader("Top Authors", detailed)
+        receipt.authors.forEach { item ->
+            ReceiptItemRow("${item.chaptersRead}x ${item.author}", item.durationFormatted, detailed) {
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFE3DFD6))
+                        .border(0.5.dp, Color(0x44000000), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = item.author.firstOrNull()?.uppercaseChar()?.toString() ?: "?",
+                        fontSize = 9.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        color = ReceiptInkPrimary,
+                    )
+                }
+            }
+        }
+        if (detailed) Spacer(Modifier.height(4.dp))
+    }
+    if (detailed || receipt.authors.isNotEmpty()) ReceiptSectionHeader("Top Manga", detailed)
+    receipt.manga.forEach { item ->
+        ReceiptItemRow("${item.chaptersRead}x ${item.title}", item.durationFormatted, detailed) {
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color(0xFFE3DFD6))
+                    .border(0.5.dp, Color(0x44000000), RoundedCornerShape(4.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (item.cover != null) {
+                    val req = remember(item.cover) {
+                        ImageRequest.Builder(context).data(item.cover).size(64).build()
+                    }
+                    AsyncImage(
+                        model = req,
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Outlined.Book,
+                        contentDescription = null,
+                        tint = ReceiptInkSecondary,
+                        modifier = Modifier.size(12.dp),
+                    )
+                }
+            }
+        }
+    }
+    if (receipt.manga.isEmpty()) {
+        Text(
+            text = "No reading history recorded this ${receipt.periodNoun}.",
+            fontFamily = FontFamily.Monospace,
+            fontSize = if (detailed) 10.5.sp else 11.sp,
+            color = if (detailed) ReceiptInkSecondary else Color(0xFF666666),
+            modifier = if (detailed) Modifier.padding(vertical = 6.dp) else Modifier,
+        )
+    }
+}
+
+@Composable
+private fun ReceiptItemRow(label: String, duration: String, detailed: Boolean, artwork: @Composable () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = if (detailed) 2.dp else 0.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (detailed) {
+            artwork()
+            Spacer(Modifier.width(7.dp))
+        }
+        Text(
+            text = label,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 10.5.sp,
+            color = if (detailed) ReceiptInkPrimary else Color(0xFF222222),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = if (detailed) "~ $duration" else "- $duration",
+            fontFamily = FontFamily.Monospace,
+            fontSize = if (detailed) 10.sp else 10.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (detailed) ReceiptInkSecondary else Color(0xFF444444),
+        )
+    }
+}
+// KMK <--

@@ -1,6 +1,8 @@
 package eu.kanade.tachiyomi.ui.stats
 
+// KMK -->
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import cafe.adriel.voyager.core.model.rememberScreenModel
@@ -18,6 +20,7 @@ import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.LoadingScreen
+// KMK <--
 
 class StatsScreen : Screen() {
 
@@ -27,6 +30,9 @@ class StatsScreen : Screen() {
 
         val screenModel = rememberScreenModel { StatsScreenModel() }
         val state by screenModel.state.collectAsState()
+        // KMK -->
+        LaunchedEffect(screenModel) { screenModel.passport.recap(screenModel.passport.page.value.range) }
+        // KMK <--
 
         Scaffold(
             topBar = { scrollBehavior ->
@@ -64,6 +70,7 @@ class StatsScreen : Screen() {
                 state = successState,
                 paddingValues = paddingValues,
                 // KMK -->
+                passport = screenModel.passport,
                 loadGridLibrary = screenModel::loadGridLibrary,
                 // KMK <--
             )

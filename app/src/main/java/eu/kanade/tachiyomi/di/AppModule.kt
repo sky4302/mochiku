@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.di
 
+// KMK -->
 import android.app.Application
 import androidx.core.content.ContextCompat
 import androidx.sqlite.SQLiteConnection
@@ -14,6 +15,10 @@ import com.eygraber.sqldelight.androidx.driver.AndroidxSqliteDriver
 import com.eygraber.sqldelight.androidx.driver.DefaultAndroidxSqliteConnectionFactory
 import com.eygraber.sqldelight.androidx.driver.FileProvider
 import eu.kanade.domain.track.store.DelayedTrackingStore
+import eu.kanade.presentation.more.profile.AndroidProfilePhotos
+import eu.kanade.presentation.more.profile.MochikuProfileStore
+import eu.kanade.presentation.more.profile.PassportReadingSource
+import eu.kanade.presentation.more.profile.ReadingFacts
 import eu.kanade.tachiyomi.core.security.SecurityPreferences
 import eu.kanade.tachiyomi.data.BackupRestoreStatus
 import eu.kanade.tachiyomi.data.LibraryUpdateStatus
@@ -41,6 +46,7 @@ import net.zetetic.database.sqlcipher.driver.SQLCipherDriver
 import nl.adaptivity.xmlutil.XmlDeclMode
 import nl.adaptivity.xmlutil.core.XmlVersion
 import nl.adaptivity.xmlutil.serialization.XML
+import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.core.common.storage.AndroidStorageFolderProvider
 import tachiyomi.core.common.storage.UniFileTempFileManager
 import tachiyomi.data.AndroidDatabaseHandler
@@ -53,7 +59,10 @@ import tachiyomi.data.Mangas
 import tachiyomi.data.MemoColumnAdapter
 import tachiyomi.data.StringListColumnAdapter
 import tachiyomi.data.UpdateStrategyColumnAdapter
+import tachiyomi.domain.history.interactor.GetTotalReadDuration
+import tachiyomi.domain.history.repository.HistoryRepository
 import tachiyomi.domain.manga.interactor.GetCustomMangaInfo
+import tachiyomi.domain.manga.interactor.GetLibraryManga
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.storage.service.StorageManager
 import tachiyomi.source.local.image.LocalCoverManager
@@ -65,6 +74,8 @@ import uy.kohesive.injekt.api.addSingletonFactory
 import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
 import java.lang.ref.WeakReference
+import java.time.Clock
+// KMK <--
 
 private val lock = Any()
 
@@ -182,6 +193,20 @@ class AppModule(val app: Application) : InjektModule {
         addSingletonFactory { DelayedTrackingStore(app) }
 
         addSingletonFactory { ImageSaver(app) }
+        // KMK -->
+        addSingletonFactory {
+            val prefs = app.getSharedPreferences("mochiku_profile_prefs", android.content.Context.MODE_PRIVATE)
+            MochikuProfileStore(AndroidPreferenceStore(app, prefs), Clock.systemDefaultZone(), AndroidProfilePhotos(app))
+        }
+        addSingletonFactory<PassportReadingSource> {
+            val history = get<HistoryRepository>()
+            val library = get<GetLibraryManga>()
+            val duration = get<GetTotalReadDuration>()
+            PassportReadingSource { start, end ->
+                ReadingFacts(history.getHistoryInRange(start, end), library.await(), duration.await())
+            }
+        }
+        // KMK <--
 
         addSingletonFactory { AndroidStorageFolderProvider(app) }
         addSingletonFactory { LocalSourceFileSystem(get()) }

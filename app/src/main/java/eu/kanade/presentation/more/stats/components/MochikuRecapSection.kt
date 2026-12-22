@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more.stats.components
 
+// KMK -->
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,7 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,7 +44,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -51,95 +51,40 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import eu.kanade.presentation.more.profile.MochikuEditProfileDialog
 import eu.kanade.presentation.more.profile.MochikuIdCard
-import eu.kanade.presentation.more.profile.MochikuProfileStore
-import eu.kanade.presentation.more.profile.MochikuRecapData
-import eu.kanade.presentation.more.profile.MochikuRecapDataEngine
 import eu.kanade.presentation.more.profile.MochikuStoryRecapDialog
+import eu.kanade.presentation.more.profile.PassportDialog
+import eu.kanade.presentation.more.profile.PassportPage
+import eu.kanade.presentation.more.profile.PassportReceipt
+import eu.kanade.presentation.more.profile.ReaderPassport
 import eu.kanade.presentation.more.profile.RecapRangeMode
+import eu.kanade.presentation.more.profile.SharePrivacy
 import tachiyomi.domain.history.model.StampState
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
 
-/**
- * Mochiku Manga Recap & Otaku Passport Gimmick Component (adapted from Mochy-Music).
- * Zero gradients: pure OLED blacks, frosted dark acrylic cards, white/gray typography.
- */
+private enum class RecapAction { Verify, Story, Receipt, ShareReceipt, ShareId }
+
 @Composable
 fun MochikuRecapSection(
-    readDuration: String,
-    totalChaptersRead: Int,
-    libraryCount: Int,
-    // KMK -->
+    passport: ReaderPassport,
     loadGridLibrary: suspend () -> List<MangaGridSlot>,
     passportStamps: List<StampState> = emptyList(),
-    externalSharePage: Int? = null,
-    onExternalShareHandled: () -> Unit = {},
-    // KMK <--
 ) {
-    val context = LocalContext.current
-    var username by remember { mutableStateOf(MochikuProfileStore.getUsername(context)) }
-    var photoPath by remember { mutableStateOf(MochikuProfileStore.getPhotoPath(context)) }
-    val cardNumber = remember { MochikuProfileStore.getCardNumber(context) }
-    val joinedDate = remember { MochikuProfileStore.getJoinedDate(context) }
-
-    var rangeMode by remember { mutableStateOf(RecapRangeMode.MONTH) }
+    val profile by passport.profile.collectAsState()
+    val (username, photoPath, cardNumber, joinedDate) = profile
+    val page by passport.page.collectAsState()
+    val rangeMode = page.range
+    val snapshot = (page as? PassportPage.Ready)?.snapshot
+    val recapData = snapshot?.data
     var showEditProfileDialog by remember { mutableStateOf(false) }
-    var showReceiptDialog by remember { mutableStateOf(false) }
-    var showStoryDialog by remember { mutableStateOf(false) }
     var showGridDialog by remember { mutableStateOf(false) }
-    var startWithCardVerify by remember { mutableStateOf(false) }
-    // KMK -->
-    var shareInitialPage by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(externalSharePage) {
-        if (externalSharePage != null) {
-            shareInitialPage = externalSharePage
-            onExternalShareHandled()
-        }
-    }
-    // KMK <--
-
-    // Load real reading history for the active Month / Year period
-    var recapData by remember { mutableStateOf<MochikuRecapData?>(null) }
-    LaunchedEffect(rangeMode) {
-        recapData = MochikuRecapDataEngine.loadRecap(rangeMode)
-    }
-    val effectiveChapters = recapData?.monthChaptersRead ?: totalChaptersRead
-    val effectiveDuration = recapData?.monthDurationFormatted ?: readDuration
-    val effectiveLibrary = recapData?.libraryCount ?: libraryCount
-    val isYearMode = rangeMode == RecapRangeMode.YEAR
-
-    // KMK -->
-    val shareData = remember(
-        recapData,
-        rangeMode,
-        username,
-        photoPath,
-        cardNumber,
-        joinedDate,
-        effectiveChapters,
-        effectiveDuration,
-        effectiveLibrary,
-        passportStamps,
-    ) {
-        buildRecapShareData(
-            recapData = recapData,
-            rangeMode = rangeMode,
-            username = username,
-            photoPath = photoPath,
-            cardNumber = cardNumber,
-            joinedDate = joinedDate,
-            chaptersRead = effectiveChapters,
-            durationFormatted = effectiveDuration,
-            libraryCount = effectiveLibrary,
-            passportStamps = passportStamps,
-        )
-    }
-    // KMK <--
-
-    val minChaptersRequired = if (isYearMode) 100 else 10
+    var action by remember(rangeMode) { mutableStateOf<RecapAction?>(null) }
+    val effectiveChapters = recapData?.monthChaptersRead ?: 0
+    val minChaptersRequired = recapData?.chapterTarget ?: 1
     val unlockProgress = (effectiveChapters.toFloat() / minChaptersRequired).coerceIn(0f, 1f)
     val isUnlocked = effectiveChapters >= minChaptersRequired
+    val isYearMode = rangeMode == RecapRangeMode.YEAR
 
     Column(
         modifier = Modifier
@@ -187,7 +132,7 @@ fun MochikuRecapSection(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
-                            .clickable { rangeMode = mode }
+                            .clickable { if (!selected) passport.recap(mode) }
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                     ) {
                         Text(
@@ -210,14 +155,15 @@ fun MochikuRecapSection(
             cardNumber = cardNumber,
             joinedDate = joinedDate,
             onEditProfileClick = { showEditProfileDialog = true },
-            onLaunchRecap = {
-                startWithCardVerify = true
-                showStoryDialog = true
-            },
+            onLaunchRecap = { action = RecapAction.Verify },
             // KMK -->
             recentStamps = passportStamps,
             // KMK <--
         )
+
+        if (page is PassportPage.Failed) {
+            OutlinedButton(onClick = passport::retry) { Text(stringResource(KMR.strings.recap_retry)) }
+        }
 
         // Barcode Unlock Card
         Card(
@@ -245,7 +191,9 @@ fun MochikuRecapSection(
                         Spacer(modifier = Modifier.height(2.dp))
                         val periodNoun = if (isYearMode) "year" else "month"
                         Text(
-                            text = if (isUnlocked) {
+                            text = if (recapData == null) {
+                                if (page is PassportPage.Failed) "—" else stringResource(MR.strings.loading)
+                            } else if (isUnlocked) {
                                 "Requirements met! Tap the card above to scan barcode, or launch recap below."
                             } else {
                                 "Read at least $minChaptersRequired chapters this $periodNoun to unlock full story ($effectiveChapters / $minChaptersRequired completed)."
@@ -255,7 +203,7 @@ fun MochikuRecapSection(
                         )
                     }
                     // KMK -->
-                    IconButton(onClick = { shareInitialPage = PAGE_READER_ID }) {
+                    IconButton(onClick = { action = RecapAction.ShareId }) {
                         Icon(
                             imageVector = Icons.Outlined.Share,
                             contentDescription = stringResource(KMR.strings.action_share_recap),
@@ -282,10 +230,7 @@ fun MochikuRecapSection(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Button(
-                        onClick = {
-                            startWithCardVerify = false
-                            showStoryDialog = true
-                        },
+                        onClick = { action = RecapAction.Story },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(42.dp),
@@ -318,7 +263,7 @@ fun MochikuRecapSection(
                         RecapSecondaryButton(
                             label = "Receipt",
                             icon = Icons.Outlined.Receipt,
-                            onClick = { showReceiptDialog = true },
+                            onClick = { action = RecapAction.Receipt },
                             modifier = Modifier.weight(1f),
                         )
                         RecapSecondaryButton(
@@ -339,6 +284,8 @@ fun MochikuRecapSection(
             }
         }
 
+        if (recapData == null) return@Column
+
         // Reading Activity Histogram (24-Hour Binge Distribution)
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -350,9 +297,9 @@ fun MochikuRecapSection(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                val hourlyBuckets = recapData?.hourlyBuckets ?: remember { List(24) { 0L } }
-                val peakHours = recapData?.hourlyPeakHours ?: emptySet()
-                val peakLabel = recapData?.hourlyPeakRangeLabel
+                val hourlyBuckets = recapData.hourlyBuckets
+                val peakHours = recapData.hourlyPeakHours
+                val peakLabel = recapData.hourlyPeakRangeLabel
                 val maxHourWeight = hourlyBuckets.maxOrNull()?.coerceAtLeast(1L) ?: 1L
 
                 Row(
@@ -415,116 +362,88 @@ fun MochikuRecapSection(
 
     // Set Up Profile Dialog
     if (showEditProfileDialog) {
-        MochikuEditProfileDialog(
-            initialUsername = username,
-            initialPhotoPath = photoPath,
-            cardNumber = cardNumber,
-            joinedDate = joinedDate,
-            onDismissRequest = { showEditProfileDialog = false },
-            onProfileSaved = { newName, newPhoto ->
-                username = newName
-                photoPath = newPhoto
-            },
-        )
-    }
-
-    // Vintage Thermal Paper Receipt Dialog with serrated edge
-    if (showReceiptDialog) {
-        Dialog(onDismissRequest = { showReceiptDialog = false }) {
-            // KMK -->
-            MochikuThermalReceiptPaper(
-                username = username,
-                cardNumberSuffix = cardNumber.takeLast(4),
-                topMangaList = shareData.topMangaList,
-                topAuthorList = shareData.topAuthorList,
-                chaptersRead = effectiveChapters,
-                durationFormatted = effectiveDuration,
-                isYearMode = isYearMode,
-                modifier = Modifier.fillMaxWidth(0.92f),
-            ) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = { showReceiptDialog = false },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.Black),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color.Black.copy(alpha = 0.4f)),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(
-                            text = stringResource(MR.strings.action_close),
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
-                    Button(
-                        onClick = {
-                            showReceiptDialog = false
-                            shareInitialPage = PAGE_RECEIPT
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.Black, contentColor = Color.White),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Share,
-                            contentDescription = null,
-                            modifier = Modifier.size(15.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(KMR.strings.action_share_recap),
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
-                }
-            }
-            // KMK <--
-        }
-    }
-
-    // KMK -->
-    if (shareInitialPage != null) {
-        RecapSharePreviewDialog(
-            data = shareData,
-            initialPage = shareInitialPage!!,
-            onDismissRequest = { shareInitialPage = null },
-        )
+        MochikuEditProfileDialog(passport) { showEditProfileDialog = false }
     }
 
     if (showGridDialog) {
         MangaGridDialog(
-            initialCandidates = recapData?.gridSeedCandidates.orEmpty(),
+            initialCandidates = remember { recapData?.gridSeedCandidates.orEmpty() },
             loadGridLibrary = loadGridLibrary,
             username = username,
             onDismissRequest = { showGridDialog = false },
         )
     }
-    // KMK <--
 
-    // Fullscreen Story Dialog
-    if (showStoryDialog) {
-        MochikuStoryRecapDialog(
-            username = username,
-            photoPath = photoPath,
-            cardNumber = cardNumber,
-            joinedDate = joinedDate,
-            readDuration = effectiveDuration,
-            totalChaptersRead = effectiveChapters,
-            libraryCount = effectiveLibrary,
-            onDismissRequest = { showStoryDialog = false },
-            // KMK -->
-            recentStamps = passportStamps,
-            startWithCardVerify = startWithCardVerify,
-            rangeMode = rangeMode,
-            // KMK <--
-        )
+    val selected = action ?: return
+    val dismiss = { action = null }
+    PassportDialog(page, passport::retry, dismiss) { opened ->
+        when (selected) {
+            RecapAction.Verify, RecapAction.Story -> MochikuStoryRecapDialog(
+                recap = opened,
+                onDismissRequest = dismiss,
+                startWithCardVerify = selected == RecapAction.Verify,
+            )
+            RecapAction.Receipt -> ReceiptDialog(
+                receipt = remember(opened) { opened.share(SharePrivacy.Visible).receipt },
+                onDismiss = dismiss,
+                onShare = { action = RecapAction.ShareReceipt },
+            )
+            RecapAction.ShareReceipt, RecapAction.ShareId -> RecapSharePreviewDialog(
+                snapshot = opened,
+                initialPage = if (selected == RecapAction.ShareReceipt) PAGE_RECEIPT else PAGE_READER_ID,
+                onDismissRequest = dismiss,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReceiptDialog(receipt: PassportReceipt, onDismiss: () -> Unit, onShare: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss) {
+        MochikuThermalReceiptPaper(
+            receipt = receipt,
+            modifier = Modifier.fillMaxWidth(0.92f),
+        ) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.Black),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color.Black.copy(alpha = 0.4f)),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        text = stringResource(MR.strings.action_close),
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+                Button(
+                    onClick = onShare,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.Black, contentColor = Color.White),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Share,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(KMR.strings.action_share_recap),
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -559,3 +478,4 @@ private fun RecapSecondaryButton(
         )
     }
 }
+// KMK <--

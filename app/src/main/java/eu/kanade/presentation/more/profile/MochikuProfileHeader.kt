@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more.profile
 
+// KMK -->
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,9 +29,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,7 +44,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -54,14 +54,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
-import tachiyomi.domain.history.interactor.GetTotalReadDuration
 import tachiyomi.domain.history.model.StampState
-import tachiyomi.domain.manga.interactor.GetLibraryManga
-import uy.kohesive.injekt.Injekt
-import uy.kohesive.injekt.api.get
+import tachiyomi.i18n.kmk.KMR
+import tachiyomi.presentation.core.i18n.stringResource
 
 @Composable
 fun MochikuProfileHeader(
+    passport: ReaderPassport,
     onClickStats: () -> Unit,
     modifier: Modifier = Modifier,
     recentStamps: ImmutableList<StampState> = persistentListOf(),
@@ -70,13 +69,12 @@ fun MochikuProfileHeader(
     pullThresholdPx: Float = 1f,
     pullLaunchNonce: Int = 0,
 ) {
-    val context = LocalContext.current
     val density = LocalDensity.current
     val colorScheme = MaterialTheme.colorScheme
-    var username by remember { mutableStateOf(MochikuProfileStore.getUsername(context)) }
-    var photoPath by remember { mutableStateOf(MochikuProfileStore.getPhotoPath(context)) }
-    val cardNumber = remember { MochikuProfileStore.getCardNumber(context) }
-    val joinedDate = remember { MochikuProfileStore.getJoinedDate(context) }
+    val profile by passport.profile.collectAsState()
+    val (username, photoPath, cardNumber, joinedDate) = profile
+    val page by passport.page.collectAsState()
+    val snapshot = (page as? PassportPage.Ready)?.snapshot
 
     var showEditProfileDialog by remember { mutableStateOf(false) }
     var showStoryRecapDialog by remember { mutableStateOf(false) }
@@ -87,14 +85,8 @@ fun MochikuProfileHeader(
         }
     }
 
-    // Read live stats asynchronously from database
-    val recapData by produceState<MochikuRecapData?>(initialValue = null) {
-        value = MochikuRecapDataEngine.loadCurrentMonthRecap()
-    }
-
-    val displayDuration = recapData?.monthDurationFormatted ?: "0h 0m"
-    val displayChapters = recapData?.monthChaptersRead ?: 0
-    val displayLibraryCount = recapData?.libraryCount ?: 0
+    val displayDuration = snapshot?.data?.monthDurationFormatted ?: "—"
+    val displayChapters = snapshot?.data?.monthChaptersRead ?: "—"
 
     val isDarkTheme = colorScheme.background.luminance() < 0.5f
     val watermarkColor = colorScheme.onBackground.copy(alpha = if (isDarkTheme) 0.12f else 0.08f)
@@ -220,6 +212,10 @@ fun MochikuProfileHeader(
             }
         }
 
+        if (page is PassportPage.Failed) {
+            OutlinedButton(onClick = passport::retry) { Text(stringResource(KMR.strings.recap_retry)) }
+        }
+
         // Reading Time Card (Matches Mochy: "2h 9m Total Listening time | View Stats >")
         Surface(
             shape = RoundedCornerShape(18.dp),
@@ -293,33 +289,14 @@ fun MochikuProfileHeader(
 
     // Set Up Profile Dialog
     if (showEditProfileDialog) {
-        MochikuEditProfileDialog(
-            initialUsername = username,
-            initialPhotoPath = photoPath,
-            cardNumber = cardNumber,
-            joinedDate = joinedDate,
-            onDismissRequest = { showEditProfileDialog = false },
-            onProfileSaved = { newName, newPhoto ->
-                username = newName
-                photoPath = newPhoto
-            },
-        )
+        MochikuEditProfileDialog(passport) { showEditProfileDialog = false }
     }
 
-    // Fullscreen Story Recap Dialog (starts with centered tap-to-flip + scratch stage)
     if (showStoryRecapDialog) {
-        MochikuStoryRecapDialog(
-            username = username,
-            photoPath = photoPath,
-            cardNumber = cardNumber,
-            joinedDate = joinedDate,
-            readDuration = displayDuration,
-            totalChaptersRead = displayChapters,
-            libraryCount = displayLibraryCount,
-            onDismissRequest = { showStoryRecapDialog = false },
-            recentStamps = recentStamps,
-            startWithCardVerify = true,
-        )
+        val dismiss = { showStoryRecapDialog = false }
+        PassportDialog(page, passport::retry, dismiss) { opened ->
+            MochikuStoryRecapDialog(recap = opened, onDismissRequest = dismiss, startWithCardVerify = true)
+        }
     }
 }
 
@@ -386,3 +363,4 @@ internal fun Modifier.mochikuDotMatrix(
         }
     }
 }
+// KMK <--

@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more
 
+// KMK -->
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.graphics.res.animatedVectorResource
@@ -70,6 +71,7 @@ import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.more.profile.MochikuProfileHeader
+import eu.kanade.presentation.more.profile.ReaderPassport
 import eu.kanade.presentation.more.settings.widget.MochikuCircleIconBadge
 import eu.kanade.presentation.more.settings.widget.MochikuPillCard
 import eu.kanade.presentation.more.settings.widget.MochikuPillPreferenceRow
@@ -96,6 +98,7 @@ import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+// KMK <--
 
 @Composable
 fun MoreScreen(
@@ -119,6 +122,7 @@ fun MoreScreen(
     onClickHistory: () -> Unit,
     // KMK -->
     onClickLibraryUpdateErrors: () -> Unit,
+    passport: ReaderPassport,
     passportStamps: ImmutableList<StampState> = persistentListOf(),
     // KMK <--
 ) {
@@ -203,7 +207,10 @@ fun MoreScreen(
                 item {
                     MochikuProfileHeader(
                         onClickStats = onClickStats,
+                        // KMK -->
+                        passport = passport,
                         recentStamps = passportStamps,
+                        // KMK <--
                         topPadding = contentPadding.calculateTopPadding(),
                         pullOffsetProvider = { pullOffsetPx.value },
                         pullThresholdPx = pullThresholdPx,
