@@ -40,8 +40,10 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -431,14 +433,13 @@ fun MochikuStoryRecapDialog(
                                                 )
                                             }
                                         }
-                                        val headerPeriod = data.periodLabel
                                         Text(
-                                            text = "Mochiku Recap · $headerPeriod",
-                                            fontSize = 12.sp,
-                                            fontFamily = FontFamily.Monospace,
-                                            fontWeight = FontWeight.Bold,
+                                            text = data.periodLabel,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium,
                                             color = onBackgroundColor.copy(alpha = 0.85f),
                                             maxLines = 1,
+                                            softWrap = false,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                     }
@@ -780,10 +781,13 @@ internal fun RollingCounterText(
     }
     Text(
         text = "$prefix${counter.value.toInt()}$suffix",
-        fontSize = fontSize,
-        lineHeight = resolveCounterLineHeight(fontSize, lineHeight),
-        fontWeight = fontWeight,
-        fontFamily = fontFamily,
+        style = MaterialTheme.typography.displaySmall.copy(
+            fontSize = fontSize,
+            lineHeight = resolveCounterLineHeight(fontSize, lineHeight),
+            fontWeight = fontWeight,
+            fontFamily = fontFamily,
+            fontFeatureSettings = "tnum",
+        ),
         color = color,
         textAlign = textAlign,
         modifier = modifier,
@@ -1085,98 +1089,157 @@ private fun SlideFavoriteWeekday(data: MochikuRecapData) {
     }
 }
 
-/** Slide 6: Chapter Milestone & Otaku Rank Reveal */
+/** Slide 6: Editorial Rank & Chapter Milestone Edition Plate */
 @Composable
 private fun SlideMilestoneChapters(data: MochikuRecapData) {
     val rank = data.rankProgress
     val palette = rememberRankTierPalette(rank.tier)
     val chapters = data.monthChaptersRead
     val numberFormat = remember { java.text.NumberFormat.getIntegerInstance() }
+    val hairlineColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f)
+    val mutedColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.62f)
+    val next = rank.nextTier
 
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
         PptxBuildIn(index = 0) {
-            RankCrest(
-                tier = rank.tier,
-                size = 68.dp,
-                fontSize = 22.sp,
-            )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = rank.periodLabel,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = mutedColor,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = if (data.isYearMode) "Annual edition" else "Monthly edition",
+                        fontSize = 12.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = mutedColor,
+                        maxLines = 1,
+                    )
+                }
+                HorizontalDivider(color = hairlineColor, thickness = 1.dp)
+            }
         }
 
         PptxBuildIn(index = 1) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(vertical = 12.dp),
             ) {
                 Text(
-                    text = rank.periodLabel.uppercase(java.util.Locale.ENGLISH),
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
-                )
-                RollingCounterText(
-                    targetValue = chapters,
-                    fontSize = 46.sp,
-                    lineHeight = 52.sp,
-                    fontWeight = FontWeight.Black,
-                    fontFamily = FontFamily.Default,
-                    color = MaterialTheme.colorScheme.onBackground,
+                    text = rank.tier.code,
+                    fontSize = 96.sp,
+                    lineHeight = 96.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = FontFamily.Serif,
+                    color = palette.accent,
+                    maxLines = 1,
                 )
                 Text(
-                    text = if (chapters == 1) "Chapter!" else "Chapters!",
-                    fontSize = 20.sp,
-                    lineHeight = 24.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f),
+                    text = rank.title,
+                    fontSize = 22.sp,
+                    lineHeight = 28.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onBackground,
                     textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
 
         PptxBuildIn(index = 2) {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(palette.container)
-                    .border(1.dp, palette.border, RoundedCornerShape(50))
-                    .padding(horizontal = 18.dp, vertical = 8.dp),
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Text(
-                    text = "✦ ${rank.rankLabel} ✦",
-                    fontSize = 12.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = palette.accent,
-                    textAlign = TextAlign.Center,
-                )
-            }
-        }
+                HorizontalDivider(color = hairlineColor, thickness = 1.dp)
 
-        PptxBuildIn(index = 3) {
-            val next = rank.nextTier
-            Text(
-                text = if (next != null) {
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    RollingCounterText(
+                        targetValue = chapters,
+                        fontSize = 36.sp,
+                        lineHeight = 40.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Default,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Text(
+                        text = if (chapters == 1) "chapter read" else "chapters read",
+                        fontSize = 14.sp,
+                        color = mutedColor,
+                        modifier = Modifier.padding(bottom = 5.dp),
+                    )
+                }
+
+                LinearProgressIndicator(
+                    progress = { rank.progressFraction },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(50)),
+                    color = palette.accent,
+                    trackColor = hairlineColor,
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = numberFormat.format(rank.currentTierMin),
+                        fontSize = 12.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = mutedColor,
+                    )
+                    Text(
+                        text = if (next != null) {
+                            "${numberFormat.format(next.minChapters)} · ${next.tier.code}"
+                        } else {
+                            tachiyomi.presentation.core.i18n.stringResource(
+                                tachiyomi.i18n.kmk.KMR.strings.otaku_rank_max_reached,
+                            )
+                        },
+                        fontSize = 12.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = mutedColor,
+                    )
+                }
+
+                if (next != null) {
                     val rem = numberFormat.format(rank.chaptersRemaining)
-                    tachiyomi.presentation.core.i18n.pluralStringResource(
-                        tachiyomi.i18n.kmk.KMR.plurals.otaku_rank_chapters_to_next,
-                        rank.chaptersRemaining,
-                        rem,
-                        "${next.tier.code} (${next.title})",
+                    Text(
+                        text = tachiyomi.presentation.core.i18n.pluralStringResource(
+                            tachiyomi.i18n.kmk.KMR.plurals.otaku_rank_chapters_to_next,
+                            rank.chaptersRemaining,
+                            rem,
+                            next.title,
+                        ),
+                        fontSize = 13.sp,
+                        color = mutedColor,
                     )
-                } else {
-                    tachiyomi.presentation.core.i18n.stringResource(
-                        tachiyomi.i18n.kmk.KMR.strings.otaku_rank_story_peak,
-                    )
-                },
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f),
-                textAlign = TextAlign.Center,
-            )
+                }
+            }
         }
     }
 }

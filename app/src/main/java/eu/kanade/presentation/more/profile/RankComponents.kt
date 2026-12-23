@@ -15,10 +15,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
@@ -129,25 +131,32 @@ internal fun RankCrest(
     fontSize: TextUnit = 16.sp,
 ) {
     val palette = rememberRankTierPalette(tier)
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(6.dp)
     Box(
         modifier = modifier
             .height(size)
             .widthIn(min = size)
             .clip(shape)
-            .background(palette.container)
-            .border(1.5.dp, palette.border, shape)
-            .padding(horizontal = 8.dp),
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), shape),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = tier.code,
             color = palette.accent,
             fontSize = fontSize,
-            fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.SemiBold,
+            fontFamily = FontFamily.Serif,
             maxLines = 1,
             softWrap = false,
+            modifier = Modifier.padding(horizontal = 8.dp),
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(2.dp)
+                .background(palette.accent),
         )
     }
 }
@@ -161,20 +170,31 @@ internal fun RankPeriodPill(
     val palette = rememberRankTierPalette(tier)
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(50),
-        color = palette.container,
-        border = BorderStroke(1.dp, palette.border.copy(alpha = 0.85f)),
+        shape = RoundedCornerShape(6.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
     ) {
-        Text(
-            text = badgeText,
-            color = palette.accent,
-            fontSize = 9.5.sp,
-            fontWeight = FontWeight.ExtraBold,
-            fontFamily = FontFamily.Monospace,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(5.dp)
+                    .clip(CircleShape)
+                    .background(palette.accent),
+            )
+            Text(
+                text = badgeText,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.Medium,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
     }
 }
 
@@ -183,6 +203,7 @@ internal fun OtakuRankSummaryCard(
     rankProgress: RankProgress,
     onViewAllRanks: () -> Unit,
     modifier: Modifier = Modifier,
+    readerStyle: ReaderStyleResult? = null,
 ) {
     val palette = rememberRankTierPalette(rankProgress.tier)
     val numberFormat = remember { NumberFormat.getIntegerInstance() }
@@ -208,14 +229,12 @@ internal fun OtakuRankSummaryCard(
                 Text(
                     text = stringResource(KMR.strings.otaku_rank_header),
                     style = MaterialTheme.typography.labelMedium,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = rankProgress.periodLabel.uppercase(Locale.ENGLISH),
+                    text = rankProgress.periodLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -227,16 +246,16 @@ internal fun OtakuRankSummaryCard(
                 RankCrest(
                     tier = rankProgress.tier,
                     size = 52.dp,
-                    fontSize = 17.sp,
+                    fontSize = 20.sp,
                 )
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(
-                        text = rankProgress.title.uppercase(Locale.ENGLISH),
+                        text = rankProgress.title,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -286,10 +305,10 @@ internal fun OtakuRankSummaryCard(
                         progress = { rankProgress.progressFraction },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(7.dp)
+                            .height(4.dp)
                             .clip(RoundedCornerShape(50)),
                         color = palette.accent,
-                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
                     )
                     Text(
                         text = pluralStringResource(
@@ -327,15 +346,71 @@ internal fun OtakuRankSummaryCard(
                         progress = { 1f },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(7.dp)
+                            .height(4.dp)
                             .clip(RoundedCornerShape(50)),
                         color = palette.accent,
-                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
                     )
                 }
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+            if (readerStyle != null) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary),
+                            )
+                            Text(
+                                text = readerStyle.badgeLabel
+                                    .lowercase(Locale.ENGLISH)
+                                    .replaceFirstChar { it.uppercase(Locale.ENGLISH) },
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = readerStyle.statsLine,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                    Text(
+                        text = readerStyle.tagline,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                Text(
+                    text = stringResource(KMR.strings.reader_style_min_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),

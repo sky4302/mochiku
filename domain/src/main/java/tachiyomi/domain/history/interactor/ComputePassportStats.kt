@@ -6,9 +6,12 @@ import tachiyomi.domain.history.model.PassportComputationResult
 import tachiyomi.domain.history.model.PassportStamp
 import tachiyomi.domain.history.model.StampState
 import tachiyomi.domain.library.model.LibraryManga
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
+import java.time.temporal.WeekFields
 
 private const val FINISHER_MIN_CHAPTERS = 5L
 
@@ -47,6 +50,28 @@ fun computePassportStats(
     val allActiveDates = (observedActiveDates + readZonedTimes.map { it.toLocalDate() }).toSortedSet()
     val longestStreak = computeLongestStreak(allActiveDates)
 
+    // KMK -->
+    val maxDaysInMonth = allActiveDates
+        .groupBy { YearMonth.from(it) }
+        .values
+        .maxOfOrNull { it.size }
+        ?: 0
+
+    val distinctWeekends = allActiveDates
+        .asSequence()
+        .filter { it.dayOfWeek == DayOfWeek.SATURDAY || it.dayOfWeek == DayOfWeek.SUNDAY }
+        .map { it.get(WeekFields.ISO.weekBasedYear()) to it.get(WeekFields.ISO.weekOfWeekBasedYear()) }
+        .distinct()
+        .count()
+
+    val distinctMonths = allActiveDates
+        .map { YearMonth.from(it) }
+        .distinct()
+        .size
+
+    val startedSeriesCount = libraryManga.count { it.readCount > 0L }
+    // KMK <--
+
     val finishedSeriesCount = libraryManga.count { manga ->
         manga.manga.status.toInt() == SManga.COMPLETED &&
             manga.totalChapters >= FINISHER_MIN_CHAPTERS &&
@@ -67,6 +92,12 @@ fun computePassportStats(
             PassportStamp.NIGHT_OWL -> nightOwlChapters
             PassportStamp.MARATHON -> maxChaptersInDay
             PassportStamp.FINISHER -> finishedSeriesCount
+            // KMK -->
+            PassportStamp.STEADY_15 -> maxDaysInMonth
+            PassportStamp.WEEKEND_WARRIOR -> distinctWeekends
+            PassportStamp.SEASONED_6M -> distinctMonths
+            PassportStamp.STORY_EXPLORER -> startedSeriesCount
+            // KMK <--
         }
 
         val existingUnlock = previouslyUnlockedAt[stamp.id]

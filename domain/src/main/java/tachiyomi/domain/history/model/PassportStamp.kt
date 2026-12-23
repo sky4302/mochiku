@@ -17,6 +17,12 @@ enum class PassportStamp(
     NIGHT_OWL(id = "night_owl", goal = 20),
     MARATHON(id = "marathon", goal = 30),
     FINISHER(id = "finisher", goal = 1),
+    // KMK -->
+    STEADY_15(id = "steady_15", goal = 15),
+    WEEKEND_WARRIOR(id = "weekend_warrior", goal = 4),
+    SEASONED_6M(id = "seasoned_6m", goal = 6),
+    STORY_EXPLORER(id = "story_explorer", goal = 20),
+    // KMK <--
     ;
 
     /**

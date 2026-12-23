@@ -381,7 +381,7 @@
     <string name="reminder_dismiss">Dismiss</string>
     <!-- KMK -->
     <string name="recap_share_card_rank">Otaku Rank</string>
-    <string name="otaku_rank_header">OTAKU RANK</string>
+    <string name="otaku_rank_header">Otaku rank</string>
     <string name="otaku_rank_next">Next: %1$s — %2$s</string>
     <string name="otaku_rank_max_reached">Highest tier reached</string>
     <string name="otaku_rank_history_note">Based on recorded chapter history</string>
@@ -393,4 +393,14 @@
     <string name="otaku_rank_current_badge">Current</string>
     <string name="otaku_rank_threshold_plus">%1$s+ ch</string>
     <string name="otaku_rank_story_peak">Peak rank achieved for this period</string>
+    <!-- KMK -->
+    <string name="reader_style_min_hint">Read 5+ chapters in a period to reveal your reading style.</string>
+    <string name="stamp_steady_15_title">Steady Reader</string>
+    <string name="stamp_steady_15_desc">Read on 15 different days within any single calendar month.</string>
+    <string name="stamp_weekend_warrior_title">Weekend Warrior</string>
+    <string name="stamp_weekend_warrior_desc">Read across 4 different weekends.</string>
+    <string name="stamp_seasoned_6m_title">Seasoned Otaku</string>
+    <string name="stamp_seasoned_6m_desc">Read during 6 different calendar months.</string>
+    <string name="stamp_story_explorer_title">Story Explorer</string>
+    <string name="stamp_story_explorer_desc">Start reading 20 different series in your library.</string>
 </resources>

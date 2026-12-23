@@ -69,26 +69,39 @@ internal fun ExportCover(
     request: ImageRequest,
     title: String,
     onSuccess: ((AsyncImagePainter.State.Success) -> Unit)? = null,
+    error: (@Composable () -> Unit)? = null,
 ) {
     val covers = LocalExportCovers.current
     var settled by remember(request) { mutableStateOf(false) }
+    var isError by remember(request) { mutableStateOf(false) }
     DisposableEffect(covers, request, settled) {
         val finish = if (settled) null else covers?.loading()
         onDispose { finish?.invoke() }
     }
-    AsyncImage(
-        model = request,
-        contentDescription = title,
-        contentScale = ContentScale.Crop,
-        filterQuality = FilterQuality.High,
-        modifier = Modifier.fillMaxSize(),
-        onLoading = { settled = false },
-        onSuccess = { result ->
-            settled = true
-            onSuccess?.invoke(result)
-        },
-        onError = { settled = true },
-    )
+    if (isError && error != null) {
+        error()
+    } else {
+        AsyncImage(
+            model = request,
+            contentDescription = title,
+            contentScale = ContentScale.Crop,
+            filterQuality = FilterQuality.High,
+            modifier = Modifier.fillMaxSize(),
+            onLoading = {
+                settled = false
+                isError = false
+            },
+            onSuccess = { result ->
+                settled = true
+                isError = false
+                onSuccess?.invoke(result)
+            },
+            onError = {
+                settled = true
+                isError = true
+            },
+        )
+    }
 }
 
 internal class PendingHighResCapture(

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -28,10 +29,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.components.mochikuCardBorderStroke
 import kotlinx.coroutines.delay
+import java.util.Locale
 
 /**
  * Slide 4: Highlights the user's peak 3-hour reading window and animated 24-hour reading tempo.
@@ -92,19 +95,52 @@ internal fun RecapReadingTempoSlide(data: MochikuRecapData) {
 
         if (persona != null && peakRange != null) {
             PptxBuildIn(index = 3) {
-                Surface(
-                    shape = CircleShape,
-                    color = colorScheme.surfaceContainer,
-                    border = mochikuCardBorderStroke(),
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        text = "✦ ${persona.badgeLabel} ✦",
-                        fontSize = 12.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp),
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = colorScheme.surfaceContainer,
+                        border = mochikuCardBorderStroke(),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(colorScheme.primary),
+                            )
+                            Text(
+                                text = persona.badgeLabel
+                                    .lowercase(Locale.ENGLISH)
+                                    .replaceFirstChar { it.uppercase(Locale.ENGLISH) },
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = colorScheme.onSurface,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    data.readerStyle?.let { style ->
+                        Text(
+                            text = style.badgeLabel
+                                .lowercase(Locale.ENGLISH)
+                                .replaceFirstChar { it.uppercase(Locale.ENGLISH) },
+                            fontSize = 12.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = colorScheme.onBackground.copy(alpha = 0.72f),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
 
@@ -124,7 +160,7 @@ internal fun RecapReadingTempoSlide(data: MochikuRecapData) {
                         )
                     }
                     Text(
-                        text = persona.tagline,
+                        text = data.readerStyle?.tagline ?: persona.tagline,
                         fontSize = 13.sp,
                         color = colorScheme.onBackground.copy(alpha = 0.7f),
                         textAlign = TextAlign.Center,

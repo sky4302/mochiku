@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.InMemoryPreferenceStore
 import tachiyomi.core.common.preference.Preference
@@ -17,7 +18,13 @@ import tachiyomi.domain.history.model.MonthlyHistoryEntry
 import tachiyomi.domain.history.model.PassportStamp
 import tachiyomi.domain.history.model.StampState
 import tachiyomi.domain.library.model.LibraryManga
+import tachiyomi.domain.manga.interactor.GetCustomMangaInfo
+import tachiyomi.domain.manga.model.CustomMangaInfo
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.repository.CustomMangaRepository
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.addSingletonFactory
+import uy.kohesive.injekt.api.get
 import java.io.IOException
 import java.time.Clock
 import java.time.Instant
@@ -26,6 +33,23 @@ import java.time.ZoneOffset
 import java.time.ZonedDateTime
 
 class ReaderPassportTest {
+    companion object {
+        @JvmStatic
+        @BeforeAll
+        fun registerDomainTestFactories() {
+            if (runCatching { Injekt.get<GetCustomMangaInfo>() }.isFailure) {
+                Injekt.addSingletonFactory {
+                    GetCustomMangaInfo(
+                        object : CustomMangaRepository {
+                            override fun get(mangaId: Long): CustomMangaInfo? = null
+                            override fun set(mangaInfo: CustomMangaInfo) = Unit
+                        },
+                    )
+                }
+            }
+        }
+    }
+
     private val clock = Clock.fixed(Instant.parse("2026-12-31T16:01:00Z"), ZoneId.of("Asia/Kuala_Lumpur"))
 
     @Test
@@ -577,6 +601,53 @@ class ReaderPassportTest {
         runCurrent()
         passport.ready().data.monthChaptersRead shouldBe 1
         story.share(SharePrivacy.Visible).receipt.chaptersRead shouldBe 0
+    }
+
+    @Test
+    fun `top five deduplicates same-title entries preferring favorite cover while keeping total chapter count`() = runTest {
+        val favLibrary = listOf(
+            LibraryManga(
+                manga = Manga.create().copy(
+                    id = 20L,
+                    source = 2L,
+                    ogTitle = "Judge Lee Han Young",
+                    favorite = true,
+                    ogThumbnailUrl = "https://alive.example/cover.jpg",
+                ),
+                categories = listOf(0L),
+                totalChapters = 200L,
+                readCount = 188L,
+                bookmarkCount = 0L,
+                bookmarkReadCount = 0L,
+                chapterFlags = 0L,
+                latestUpload = 0L,
+                chapterFetchedAt = 0L,
+                lastRead = 100L,
+            ),
+        )
+        val entries = List(5) {
+            entry(10L, "  Judge Lee Han Young ", null, epochMs(2026, 11, 14), 1)
+        } + List(5) {
+            entry(20L, "Judge Lee Han Young", null, epochMs(2026, 11, 15), 1)
+        } + List(3) {
+            entry(30L, "Other Series", null, epochMs(2026, 11, 16), 1)
+        }
+
+        val snapshot = loadSnapshot(entries, library = favLibrary)
+        // Total chapter count stays raw history count (5 + 5 + 3 = 13)
+        snapshot.data.monthChaptersRead shouldBe 13
+        // Top 5 collapses the two same-title copies into 1 row, using the favorite copy & max count (5)
+        snapshot.data.topFive.map { it.stat.title } shouldBe listOf("Judge Lee Han Young", "Other Series")
+        snapshot.data.topFive.first().stat.mangaId shouldBe 20L
+        snapshot.data.topFive.first().stat.chaptersRead shouldBe 5
+        snapshot.data.topFive.first().stat.cover?.url shouldBe "https://alive.example/cover.jpg"
+        snapshot.data.topFive.first().stat.cover?.isMangaFavorite shouldBe true
+
+        // Hidden share preserves readerStyle & shortRankLabel without leaking titles
+        val hidden = snapshot.share(SharePrivacy.Hidden)
+        hidden.rankProgress.shortRankLabel shouldBe "D-RANK"
+        hidden.readerStyle?.style shouldBe snapshot.data.readerStyle?.style
+        hidden.topFive.map { it.stat.title } shouldBe listOf("Series 1", "Series 2")
     }
 }
 // KMK <--

@@ -145,6 +145,7 @@ data class MochikuRecapData(
     val hourlyPeakHours: Set<Int> = emptySet(),
     val hourlyPeakRangeLabel: String? = null,
     val gridSeedCandidates: List<MochikuMangaStat> = emptyList(),
+    val readerStyle: ReaderStyleResult? = null,
 ) {
     val monthName = date.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
     val year = date.year
@@ -247,32 +248,83 @@ internal fun computeRecapStats(
     val monthChaptersRead = entries.size
 
     val libraryMap = libraryMangaList.associateBy { it.id }
+    val favoriteLibraryByTitle = libraryMangaList
+        .filter { it.manga.favorite && it.manga.title.isNotBlank() }
+        .groupBy { normalizeSeriesKey(it.manga.title, it.id) }
+        .mapValues { (_, list) -> list.maxByOrNull { it.readCount }!! }
 
-    val mangaById = entries.groupBy { it.mangaId }.map { (mangaId, histories) ->
+    data class MangaCandidate(
+        val stat: MochikuMangaStat,
+        val isDirectLibraryEntry: Boolean,
+        val isFavorite: Boolean,
+    )
+
+    val rawMangaCandidates = entries.groupBy { it.mangaId }.map { (mangaId, histories) ->
         val first = histories.first()
-        val libManga = libraryMap[mangaId]
-        MochikuMangaStat(
-            mangaId = mangaId,
-            title = libManga?.manga?.title?.takeIf { it.isNotBlank() }
-                ?: first.title.ifBlank { "Manga #$mangaId" },
-            author = libManga?.manga?.author?.takeIf { it.isNotBlank() }
-                ?: libManga?.manga?.artist?.takeIf { it.isNotBlank() }
-                ?: first.author?.takeIf { it.isNotBlank() }
-                ?: first.artist?.takeIf { it.isNotBlank() },
-            cover = MangaCover(
+        val directLibManga = libraryMap[mangaId]
+        val resolvedTitle = directLibManga?.manga?.title?.takeIf { it.isNotBlank() }
+            ?: first.title.ifBlank { "Manga #$mangaId" }
+        val libManga = directLibManga
+            ?: favoriteLibraryByTitle[normalizeSeriesKey(resolvedTitle, mangaId)]
+        val coverSource = if (libManga != null && (directLibManga != null || !first.isFavorite || first.thumbnailUrl.isNullOrBlank())) {
+            MangaCover(
+                mangaId = libManga.manga.id,
+                sourceId = libManga.manga.source,
+                isMangaFavorite = libManga.manga.favorite,
+                ogUrl = libManga.manga.thumbnailUrl ?: first.thumbnailUrl,
+                lastModified = libManga.manga.coverLastModified,
+            )
+        } else {
+            MangaCover(
                 mangaId = first.mangaId,
                 sourceId = first.sourceId,
                 isMangaFavorite = first.isFavorite,
                 ogUrl = first.thumbnailUrl,
                 lastModified = first.coverLastModified,
+            )
+        }
+        MangaCandidate(
+            stat = MochikuMangaStat(
+                mangaId = mangaId,
+                title = resolvedTitle,
+                author = libManga?.manga?.author?.takeIf { it.isNotBlank() }
+                    ?: libManga?.manga?.artist?.takeIf { it.isNotBlank() }
+                    ?: first.author?.takeIf { it.isNotBlank() }
+                    ?: first.artist?.takeIf { it.isNotBlank() },
+                cover = coverSource,
+                chaptersRead = histories.size,
+                durationMs = histories.sumOf { it.readDurationMs.coerceAtLeast(0L) },
             ),
-            chaptersRead = histories.size,
-            durationMs = histories.sumOf { it.readDurationMs.coerceAtLeast(0L) },
+            isDirectLibraryEntry = directLibManga != null,
+            isFavorite = directLibManga?.manga?.favorite == true || first.isFavorite,
         )
-    }.sortedWith(
-        compareByDescending<MochikuMangaStat> { it.chaptersRead }
-            .thenByDescending { it.durationMs },
-    )
+    }
+
+    // Consolidate duplicate/migrated same-title entries without double-counting chapters.
+    val mangaById = rawMangaCandidates
+        .groupBy { normalizeSeriesKey(it.stat.title, it.stat.mangaId) }
+        .values
+        .map { group ->
+            val preferred = group.sortedWith(
+                compareByDescending<MangaCandidate> { it.isDirectLibraryEntry }
+                    .thenByDescending { it.isFavorite }
+                    .thenByDescending { it.stat.chaptersRead }
+                    .thenByDescending { it.stat.durationMs }
+                    .thenByDescending { !it.stat.cover?.url.isNullOrBlank() },
+            ).first()
+            val bestCover = preferred.stat.cover?.takeIf { !it.url.isNullOrBlank() }
+                ?: group.firstNotNullOfOrNull { it.stat.cover?.takeIf { c -> !c.url.isNullOrBlank() } }
+                ?: preferred.stat.cover
+            preferred.stat.copy(
+                chaptersRead = group.maxOf { it.stat.chaptersRead },
+                durationMs = group.maxOf { it.stat.durationMs },
+                cover = bestCover,
+            )
+        }
+        .sortedWith(
+            compareByDescending<MochikuMangaStat> { it.chaptersRead }
+                .thenByDescending { it.durationMs },
+        )
 
     val topMangaList = mangaById.take(MAX_RECAP_ENTRIES)
     val heroManga = topMangaList.firstOrNull()
@@ -360,6 +412,12 @@ internal fun computeRecapStats(
     }
 
     val hourlyTempo = computeHourlyTempo(entries = entries, zoneId = zoneId)
+    val readerStyle = ReaderStylePolicy.evaluate(
+        entries = entries,
+        rangeMode = rangeMode,
+        now = now,
+        zoneId = zoneId,
+    )
 
     return MochikuRecapData(
         date = now,
@@ -385,6 +443,7 @@ internal fun computeRecapStats(
         hourlyPeakHours = hourlyTempo.peakHours.toImmutableSet(),
         hourlyPeakRangeLabel = hourlyTempo.peakRangeLabel,
         gridSeedCandidates = gridSeedCandidates.toImmutableList(),
+        readerStyle = readerStyle,
     )
 }
 // KMK <--

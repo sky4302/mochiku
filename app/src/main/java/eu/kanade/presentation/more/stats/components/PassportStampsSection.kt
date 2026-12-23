@@ -26,10 +26,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Book
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.DateRange
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Weekend
 import androidx.compose.material.icons.outlined.Whatshot
 import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.Card
@@ -93,6 +97,12 @@ internal val PassportStamp.iconVector: ImageVector
         PassportStamp.NIGHT_OWL -> Icons.Outlined.DarkMode
         PassportStamp.MARATHON -> Icons.Outlined.Bolt
         PassportStamp.FINISHER -> Icons.Outlined.WorkspacePremium
+        // KMK -->
+        PassportStamp.STEADY_15 -> Icons.Outlined.DateRange
+        PassportStamp.WEEKEND_WARRIOR -> Icons.Outlined.Weekend
+        PassportStamp.SEASONED_6M -> Icons.Outlined.CalendarMonth
+        PassportStamp.STORY_EXPLORER -> Icons.Outlined.Explore
+        // KMK <--
     }
 
 internal val PassportStamp.titleRes: StringResource
@@ -105,6 +115,12 @@ internal val PassportStamp.titleRes: StringResource
         PassportStamp.NIGHT_OWL -> KMR.strings.stamp_night_owl_title
         PassportStamp.MARATHON -> KMR.strings.stamp_marathon_title
         PassportStamp.FINISHER -> KMR.strings.stamp_finisher_title
+        // KMK -->
+        PassportStamp.STEADY_15 -> KMR.strings.stamp_steady_15_title
+        PassportStamp.WEEKEND_WARRIOR -> KMR.strings.stamp_weekend_warrior_title
+        PassportStamp.SEASONED_6M -> KMR.strings.stamp_seasoned_6m_title
+        PassportStamp.STORY_EXPLORER -> KMR.strings.stamp_story_explorer_title
+        // KMK <--
     }
 
 internal val PassportStamp.descriptionRes: StringResource
@@ -117,6 +133,12 @@ internal val PassportStamp.descriptionRes: StringResource
         PassportStamp.NIGHT_OWL -> KMR.strings.stamp_night_owl_desc
         PassportStamp.MARATHON -> KMR.strings.stamp_marathon_desc
         PassportStamp.FINISHER -> KMR.strings.stamp_finisher_desc
+        // KMK -->
+        PassportStamp.STEADY_15 -> KMR.strings.stamp_steady_15_desc
+        PassportStamp.WEEKEND_WARRIOR -> KMR.strings.stamp_weekend_warrior_desc
+        PassportStamp.SEASONED_6M -> KMR.strings.stamp_seasoned_6m_desc
+        PassportStamp.STORY_EXPLORER -> KMR.strings.stamp_story_explorer_desc
+        // KMK <--
     }
 
 internal fun formatStampShortDate(epochMs: Long): String {

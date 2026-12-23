@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Book
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -55,7 +56,6 @@ import eu.kanade.presentation.more.profile.MochikuMangaStat
 import eu.kanade.presentation.more.profile.PassportReceipt
 import eu.kanade.presentation.more.profile.PassportShare
 import eu.kanade.presentation.more.profile.PassportSnapshot
-import eu.kanade.presentation.more.profile.RankCrest
 import eu.kanade.presentation.more.profile.ReaderProfile
 import eu.kanade.presentation.more.profile.ReceiptItems
 import eu.kanade.presentation.more.profile.SharePrivacy
@@ -68,7 +68,6 @@ import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import tachiyomi.domain.history.model.PassportStamp
 import tachiyomi.domain.history.model.StampState
 import tachiyomi.i18n.kmk.KMR
-import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import java.text.NumberFormat
 import java.time.LocalDate
@@ -93,19 +92,37 @@ fun TopFiveShareCard(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             val rankPalette = rememberRankTierPalette(data.rankProgress.tier)
+            val numberFormat = remember { NumberFormat.getIntegerInstance() }
+            val formattedChapters = remember(data.receipt.chaptersRead) {
+                numberFormat.format(data.receipt.chaptersRead)
+            }
             Surface(
-                shape = CircleShape,
-                color = rankPalette.container,
-                border = BorderStroke(1.dp, rankPalette.border),
+                shape = RoundedCornerShape(6.dp),
+                color = colorScheme.surfaceContainer,
+                border = mochikuCardBorderStroke(),
             ) {
-                Text(
-                    text = "✦ ${data.receipt.chaptersRead} CH · ${data.rankLabel} ✦",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = rankPalette.accent,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(rankPalette.accent),
+                    )
+                    Text(
+                        text = "$formattedChapters ch · ${data.rankProgress.tier.code}",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             Text(
                 text = "${data.profile.username}'s Top 5",
@@ -180,7 +197,18 @@ fun TopFiveShareCard(
                                             .build()
                                     }
                                     // KMK -->
-                                    ExportCover(request = req, title = row.title)
+                                    ExportCover(
+                                        request = req,
+                                        title = row.title,
+                                        error = {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Book,
+                                                contentDescription = null,
+                                                tint = colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(13.dp),
+                                            )
+                                        },
+                                    )
                                     // KMK <--
                                 } else {
                                     Icon(
@@ -328,19 +356,44 @@ fun TempoShareCard(
 
             data.personaBadge?.let { badge ->
                 Surface(
-                    shape = CircleShape,
+                    shape = RoundedCornerShape(6.dp),
                     color = colorScheme.surfaceContainer,
                     border = mochikuCardBorderStroke(),
                 ) {
-                    Text(
-                        text = "✦ $badge ✦",
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(5.dp)
+                                .clip(CircleShape)
+                                .background(colorScheme.primary),
+                        )
+                        Text(
+                            text = badge.lowercase(Locale.ENGLISH).replaceFirstChar { it.uppercase(Locale.ENGLISH) },
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = colorScheme.onSurface,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
+            }
+
+            data.readerStyle?.let { style ->
+                Text(
+                    text = style.badgeLabel.lowercase(Locale.ENGLISH).replaceFirstChar { it.uppercase(Locale.ENGLISH) },
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    color = colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
 
             if (data.peakSharePct > 0) {
@@ -523,9 +576,11 @@ fun StampsShareCard(
                         modifier = Modifier.padding(vertical = 28.dp),
                     )
                 } else {
+                    val badgeSize = if (earnedStamps.size > 9) 68.dp else 84.dp
+                    val rowSpacing = if (earnedStamps.size > 9) 8.dp else 10.dp
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(rowSpacing),
                     ) {
                         earnedStamps.chunked(3).forEach { rowStamps ->
                             Row(
@@ -535,7 +590,7 @@ fun StampsShareCard(
                                 rowStamps.forEach { state ->
                                     PassportStampBadge(
                                         state = state,
-                                        size = 84.dp,
+                                        size = badgeSize,
                                     )
                                 }
                             }
@@ -562,98 +617,143 @@ fun OtakuRankShareCard(
         monthLabel = data.monthLabel,
         modifier = modifier,
     ) {
-        Surface(
-            shape = RoundedCornerShape(22.dp),
-            color = colorScheme.surfaceContainer,
-            border = BorderStroke(1.2.dp, palette.border.copy(alpha = 0.7f)),
-            modifier = Modifier.fillMaxWidth(),
+        val hairline = colorScheme.onBackground.copy(alpha = 0.14f)
+        val next = rank.nextTier
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = data.profile.username,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = data.profile.cardNumber,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        color = colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+                HorizontalDivider(color = hairline, thickness = 1.dp)
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 22.dp),
+                    .padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
-                    text = "${data.profile.username} · ${data.profile.cardNumber}",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
-                    color = colorScheme.onSurfaceVariant,
+                    text = rank.tier.code,
+                    fontSize = 78.sp,
+                    lineHeight = 78.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = FontFamily.Serif,
+                    color = palette.accent,
+                    maxLines = 1,
+                )
+                Text(
+                    text = rank.title,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = colorScheme.onBackground,
+                    textAlign = TextAlign.Center,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
 
-                RankCrest(
-                    tier = rank.tier,
-                    size = 76.dp,
-                    fontSize = 24.sp,
-                )
-
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                HorizontalDivider(color = hairline, thickness = 1.dp)
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        text = rank.title.uppercase(Locale.ENGLISH),
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Black,
-                        color = colorScheme.onSurface,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        text = chaptersFormatted,
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = colorScheme.onBackground,
                     )
                     Text(
-                        text = pluralStringResource(
-                            KMR.plurals.otaku_rank_chapters_recorded,
-                            rank.chaptersRead,
-                            chaptersFormatted,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
+                        text = if (rank.chaptersRead == 1) "chapter read" else "chapters read",
+                        fontSize = 12.sp,
+                        color = colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 3.dp),
+                    )
+                }
+                LinearProgressIndicator(
+                    progress = { rank.progressFraction },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(50)),
+                    color = palette.accent,
+                    trackColor = hairline,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = numberFormat.format(rank.currentTierMin),
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        color = colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = if (next != null) {
+                            "${numberFormat.format(next.minChapters)} · ${next.tier.code}"
+                        } else {
+                            stringResource(KMR.strings.otaku_rank_max_reached)
+                        },
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
                         color = colorScheme.onSurfaceVariant,
                     )
                 }
-
-                val next = rank.nextTier
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    LinearProgressIndicator(
-                        progress = { rank.progressFraction },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(7.dp)
-                            .clip(RoundedCornerShape(50)),
-                        color = palette.accent,
-                        trackColor = colorScheme.surfaceContainerHighest,
-                    )
+                data.readerStyle?.let { style ->
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Text(
-                            text = rank.shortRankLabel,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.accent,
+                        Box(
+                            modifier = Modifier
+                                .size(5.dp)
+                                .clip(CircleShape)
+                                .background(colorScheme.primary),
                         )
                         Text(
-                            text = if (next != null) {
-                                val rem = numberFormat.format(rank.chaptersRemaining)
-                                pluralStringResource(
-                                    KMR.plurals.otaku_rank_chapters_to_next,
-                                    rank.chaptersRemaining,
-                                    rem,
-                                    next.tier.code,
-                                )
-                            } else {
-                                stringResource(KMR.strings.otaku_rank_max_reached)
-                            },
+                            text = "${
+                                style.badgeLabel
+                                    .lowercase(Locale.ENGLISH)
+                                    .replaceFirstChar { it.uppercase(Locale.ENGLISH) }
+                            } · ${style.statsLine}",
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
+                            fontSize = 9.5.sp,
                             color = colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }

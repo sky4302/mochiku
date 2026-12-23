@@ -186,6 +186,92 @@ class ComputePassportStatsTest {
         }
     }
 
+    @Test
+    fun `steady 15 unlocks on 15 non-consecutive days within one calendar month`() {
+        // 14 odd/even days in Nov 2026 -> locked (progress 14)
+        val fourteenDays = (1..27 step 2).map { day ->
+            historyAt(year = 2026, month = 11, day = day, hour = 14, id = day.toLong())
+        }
+        val locked = computePassportStats(fourteenDays, emptyList(), zoneId = utc, nowEpochMs = evalNowMs)
+        locked.find(PassportStamp.STEADY_15).apply {
+            isUnlocked shouldBe false
+            progress shouldBe 14
+        }
+
+        // Add 15th day in Nov 2026 -> unlocked
+        val fifteenDays = fourteenDays + historyAt(year = 2026, month = 11, day = 29, hour = 14, id = 29L)
+        val unlocked = computePassportStats(fifteenDays, emptyList(), zoneId = utc, nowEpochMs = evalNowMs)
+        unlocked.find(PassportStamp.STEADY_15).apply {
+            isUnlocked shouldBe true
+            progress shouldBe 15
+        }
+    }
+
+    @Test
+    fun `weekend warrior counts distinct ISO weekends without double-counting Saturday and Sunday`() {
+        // 2026-11-07 (Sat) + 2026-11-08 (Sun) = 1 weekend; 2026-11-14 (Sat) = 2; 2026-11-21 (Sun) = 3
+        val threeWeekends = listOf(
+            historyAt(2026, 11, 7, 12, id = 1L),
+            historyAt(2026, 11, 8, 12, id = 2L),
+            historyAt(2026, 11, 14, 12, id = 3L),
+            historyAt(2026, 11, 21, 12, id = 4L),
+            // Weekday read should not count
+            historyAt(2026, 11, 18, 12, id = 5L),
+        )
+        val locked = computePassportStats(threeWeekends, emptyList(), zoneId = utc, nowEpochMs = evalNowMs)
+        locked.find(PassportStamp.WEEKEND_WARRIOR).apply {
+            isUnlocked shouldBe false
+            progress shouldBe 3
+        }
+
+        // 2026-11-28 (Sat) = 4th weekend -> unlocked
+        val fourWeekends = threeWeekends + historyAt(2026, 11, 28, 12, id = 6L)
+        val unlocked = computePassportStats(fourWeekends, emptyList(), zoneId = utc, nowEpochMs = evalNowMs)
+        unlocked.find(PassportStamp.WEEKEND_WARRIOR).isUnlocked shouldBe true
+    }
+
+    @Test
+    fun `seasoned 6m counts distinct calendar months across year boundary`() {
+        val fiveMonths = listOf(
+            historyAt(2026, 9, 10, 12, id = 1L),
+            historyAt(2026, 10, 10, 12, id = 2L),
+            historyAt(2026, 11, 10, 12, id = 3L),
+            historyAt(2026, 12, 10, 12, id = 4L),
+            historyAt(2027, 1, 10, 12, id = 5L),
+        )
+        val locked = computePassportStats(fiveMonths, emptyList(), zoneId = utc, nowEpochMs = evalNowMs)
+        locked.find(PassportStamp.SEASONED_6M).apply {
+            isUnlocked shouldBe false
+            progress shouldBe 5
+        }
+
+        val sixMonths = fiveMonths + historyAt(2027, 2, 10, 12, id = 6L)
+        val unlocked = computePassportStats(sixMonths, emptyList(), zoneId = utc, nowEpochMs = evalNowMs)
+        unlocked.find(PassportStamp.SEASONED_6M).isUnlocked shouldBe true
+    }
+
+    @Test
+    fun `story explorer unlocks at 20 started library series`() {
+        val nineteenStarted = (1L..19L).map { id ->
+            mockLibraryManga(id = id, status = SManga.ONGOING.toLong(), totalChapters = 10L, readCount = 1L)
+        } + mockLibraryManga(id = 99L, status = SManga.ONGOING.toLong(), totalChapters = 10L, readCount = 0L)
+
+        val locked = computePassportStats(emptyList(), nineteenStarted, zoneId = utc, nowEpochMs = evalNowMs)
+        locked.find(PassportStamp.STORY_EXPLORER).apply {
+            isUnlocked shouldBe false
+            progress shouldBe 19
+        }
+
+        val twentyStarted = nineteenStarted + mockLibraryManga(
+            id = 20L,
+            status = SManga.ONGOING.toLong(),
+            totalChapters = 10L,
+            readCount = 2L,
+        )
+        val unlocked = computePassportStats(emptyList(), twentyStarted, zoneId = utc, nowEpochMs = evalNowMs)
+        unlocked.find(PassportStamp.STORY_EXPLORER).isUnlocked shouldBe true
+    }
+
     private fun PassportComputationResult.find(stamp: PassportStamp): StampState {
         return stamps.first { it.stamp == stamp }
     }

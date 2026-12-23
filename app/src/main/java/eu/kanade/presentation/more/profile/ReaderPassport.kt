@@ -142,6 +142,7 @@ class PassportSnapshot internal constructor(
             peakRangeLabel = data.hourlyPeakRangeLabel,
             peakSharePct = data.peakSharePct,
             personaBadge = data.persona?.badgeLabel,
+            readerStyle = data.readerStyle,
             hourlyBuckets = data.hourlyBuckets,
             hourlyPeakHours = data.hourlyPeakHours,
         )
@@ -182,6 +183,7 @@ class PassportShare internal constructor(
     val peakRangeLabel: String?,
     val peakSharePct: Int,
     val personaBadge: String?,
+    val readerStyle: ReaderStyleResult?,
     val hourlyBuckets: List<Long>,
     val hourlyPeakHours: Set<Int>,
 )

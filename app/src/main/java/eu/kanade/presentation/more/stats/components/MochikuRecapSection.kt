@@ -294,6 +294,7 @@ fun MochikuRecapSection(
         OtakuRankSummaryCard(
             rankProgress = recapData.rankProgress,
             onViewAllRanks = { showRankLadderDialog = true },
+            readerStyle = recapData.readerStyle,
         )
 
         // Reading Activity Histogram (24-Hour Binge Distribution)
