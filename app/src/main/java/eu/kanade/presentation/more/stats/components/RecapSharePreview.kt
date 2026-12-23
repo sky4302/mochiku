@@ -63,7 +63,8 @@ internal const val PAGE_RECEIPT = 2
 internal const val PAGE_READER_ID = 3
 internal const val PAGE_BARCODE = 4
 internal const val PAGE_STAMPS = 5
-private const val PAGE_COUNT = 6
+internal const val PAGE_OTAKU_RANK = 6
+private const val PAGE_COUNT = 7
 
 private const val STORY_EXPORT_WIDTH_PX = 1080
 private const val STORY_EXPORT_HEIGHT_PX = 1920
@@ -103,6 +104,7 @@ fun RecapSharePreviewDialog(
         stringResource(KMR.strings.recap_share_card_id),
         stringResource(KMR.strings.recap_share_card_barcode),
         stringResource(KMR.strings.recap_share_card_stamps),
+        stringResource(KMR.strings.recap_share_card_rank),
     )
     val currentPageLabel = cardLabels.getOrElse(pagerState.currentPage) { cardLabels.first() }
     val covers = remember { ExportCovers() }
@@ -214,7 +216,8 @@ fun RecapSharePreviewDialog(
                                 onImageReadyChanged = { isReaderIdImageReady = it },
                             )
                             PAGE_BARCODE -> BarcodeShareCard(data = data)
-                            else -> StampsShareCard(data = data)
+                            PAGE_STAMPS -> StampsShareCard(data = data)
+                            else -> OtakuRankShareCard(data = data)
                         }
                     }
                 }

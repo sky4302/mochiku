@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
+import eu.kanade.presentation.more.stats.components.PAGE_OTAKU_RANK
 import eu.kanade.presentation.more.stats.components.PAGE_READER_ID
 import eu.kanade.presentation.more.stats.components.PAGE_RECEIPT
 import eu.kanade.presentation.more.stats.components.PAGE_TEMPO
@@ -277,6 +278,8 @@ fun MochikuStoryRecapDialog(
                                     cardNumber = cardNumber,
                                     joinedDate = joinedDate,
                                     recentStamps = recentStamps,
+                                    rankBadge = data.rankProgress.idBadgeText,
+                                    rankTier = data.rankProgress.tier,
                                     onVerified = { isCardVerified = true },
                                 )
                             }
@@ -448,7 +451,8 @@ fun MochikuStoryRecapDialog(
                                             onClick = {
                                                 sharePreviewInitialPage = when (currentSlide) {
                                                     2, 3 -> PAGE_TEMPO
-                                                    4, 5, 6 -> PAGE_TOP_FIVE
+                                                    4, 5 -> PAGE_TOP_FIVE
+                                                    6 -> PAGE_OTAKU_RANK
                                                     7 -> PAGE_RECEIPT
                                                     else -> PAGE_READER_ID
                                                 }
@@ -503,6 +507,8 @@ private fun RecapCardVerifyStage(
     cardNumber: String,
     joinedDate: String,
     recentStamps: List<StampState>,
+    rankBadge: String?,
+    rankTier: RankTier?,
     onVerified: () -> Unit,
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -606,6 +612,8 @@ private fun RecapCardVerifyStage(
                     onEditProfileClick = null,
                     hintText = null,
                     recentStamps = recentStamps,
+                    rankBadge = rankBadge,
+                    rankTier = rankTier,
                 )
             } else {
                 Box(
@@ -1077,33 +1085,51 @@ private fun SlideFavoriteWeekday(data: MochikuRecapData) {
     }
 }
 
-/** Slide 6: Chapter Milestone */
+/** Slide 6: Chapter Milestone & Otaku Rank Reveal */
 @Composable
 private fun SlideMilestoneChapters(data: MochikuRecapData) {
+    val rank = data.rankProgress
+    val palette = rememberRankTierPalette(rank.tier)
     val chapters = data.monthChaptersRead
+    val numberFormat = remember { java.text.NumberFormat.getIntegerInstance() }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         PptxBuildIn(index = 0) {
+            RankCrest(
+                tier = rank.tier,
+                size = 68.dp,
+                fontSize = 22.sp,
+            )
+        }
+
+        PptxBuildIn(index = 1) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
+                Text(
+                    text = rank.periodLabel.uppercase(java.util.Locale.ENGLISH),
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
+                )
                 RollingCounterText(
                     targetValue = chapters,
-                    fontSize = 48.sp,
-                    lineHeight = 54.sp,
+                    fontSize = 46.sp,
+                    lineHeight = 52.sp,
                     fontWeight = FontWeight.Black,
                     fontFamily = FontFamily.Default,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 Text(
-                    text = "Chapters!",
-                    fontSize = 22.sp,
-                    lineHeight = 26.sp,
+                    text = if (chapters == 1) "Chapter!" else "Chapters!",
+                    fontSize = 20.sp,
+                    lineHeight = 24.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f),
                     textAlign = TextAlign.Center,
@@ -1111,34 +1137,46 @@ private fun SlideMilestoneChapters(data: MochikuRecapData) {
             }
         }
 
-        PptxBuildIn(index = 1) {
-            Text(
-                text = if (chapters > 0) "Your reading feat this ${data.periodNoun}!!!" else "Ready for your next chapter!",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f),
-                textAlign = TextAlign.Center,
-            )
-        }
-
-        Spacer(Modifier.height(14.dp))
-
         PptxBuildIn(index = 2) {
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(MaterialTheme.colorScheme.surfaceContainer)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50))
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                    .background(palette.container)
+                    .border(1.dp, palette.border, RoundedCornerShape(50))
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
             ) {
                 Text(
-                    text = "✦ ${data.rank.milestone} ✦",
+                    text = "✦ ${rank.rankLabel} ✦",
                     fontSize = 12.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = palette.accent,
+                    textAlign = TextAlign.Center,
                 )
             }
+        }
+
+        PptxBuildIn(index = 3) {
+            val next = rank.nextTier
+            Text(
+                text = if (next != null) {
+                    val rem = numberFormat.format(rank.chaptersRemaining)
+                    tachiyomi.presentation.core.i18n.pluralStringResource(
+                        tachiyomi.i18n.kmk.KMR.plurals.otaku_rank_chapters_to_next,
+                        rank.chaptersRemaining,
+                        rem,
+                        "${next.tier.code} (${next.title})",
+                    )
+                } else {
+                    tachiyomi.presentation.core.i18n.stringResource(
+                        tachiyomi.i18n.kmk.KMR.strings.otaku_rank_story_peak,
+                    )
+                },
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f),
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }

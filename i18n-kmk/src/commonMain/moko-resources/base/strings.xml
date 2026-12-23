@@ -379,4 +379,18 @@
     <string name="reminder_action_finish_chapter">Finish this chapter</string>
     <string name="reminder_action_skip_tonight">Skip tonight</string>
     <string name="reminder_dismiss">Dismiss</string>
+    <!-- KMK -->
+    <string name="recap_share_card_rank">Otaku Rank</string>
+    <string name="otaku_rank_header">OTAKU RANK</string>
+    <string name="otaku_rank_next">Next: %1$s — %2$s</string>
+    <string name="otaku_rank_max_reached">Highest tier reached</string>
+    <string name="otaku_rank_history_note">Based on recorded chapter history</string>
+    <string name="otaku_rank_view_all">View all ranks</string>
+    <string name="otaku_rank_monthly_title">Monthly Otaku Ranks</string>
+    <string name="otaku_rank_annual_title">Annual Otaku Ranks</string>
+    <string name="otaku_rank_ladder_subtitle">Chapter-only thresholds · No compulsory daily streaks</string>
+    <string name="otaku_rank_ladder_footnote">Counts chapters recorded in local history for this period. Re-reading a chapter moves its latest timestamp to the current period.</string>
+    <string name="otaku_rank_current_badge">Current</string>
+    <string name="otaku_rank_threshold_plus">%1$s+ ch</string>
+    <string name="otaku_rank_story_peak">Peak rank achieved for this period</string>
 </resources>

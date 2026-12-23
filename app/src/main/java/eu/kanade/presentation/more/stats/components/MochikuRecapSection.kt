@@ -52,6 +52,8 @@ import androidx.compose.ui.window.Dialog
 import eu.kanade.presentation.more.profile.MochikuEditProfileDialog
 import eu.kanade.presentation.more.profile.MochikuIdCard
 import eu.kanade.presentation.more.profile.MochikuStoryRecapDialog
+import eu.kanade.presentation.more.profile.OtakuRankLadderDialog
+import eu.kanade.presentation.more.profile.OtakuRankSummaryCard
 import eu.kanade.presentation.more.profile.PassportDialog
 import eu.kanade.presentation.more.profile.PassportPage
 import eu.kanade.presentation.more.profile.PassportReceipt
@@ -79,6 +81,7 @@ fun MochikuRecapSection(
     val recapData = snapshot?.data
     var showEditProfileDialog by remember { mutableStateOf(false) }
     var showGridDialog by remember { mutableStateOf(false) }
+    var showRankLadderDialog by remember { mutableStateOf(false) }
     var action by remember(rangeMode) { mutableStateOf<RecapAction?>(null) }
     val effectiveChapters = recapData?.monthChaptersRead ?: 0
     val minChaptersRequired = recapData?.chapterTarget ?: 1
@@ -158,6 +161,8 @@ fun MochikuRecapSection(
             onLaunchRecap = { action = RecapAction.Verify },
             // KMK -->
             recentStamps = passportStamps,
+            rankBadge = recapData?.rankProgress?.idBadgeText,
+            rankTier = recapData?.rankProgress?.tier,
             // KMK <--
         )
 
@@ -286,6 +291,11 @@ fun MochikuRecapSection(
 
         if (recapData == null) return@Column
 
+        OtakuRankSummaryCard(
+            rankProgress = recapData.rankProgress,
+            onViewAllRanks = { showRankLadderDialog = true },
+        )
+
         // Reading Activity Histogram (24-Hour Binge Distribution)
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -371,6 +381,15 @@ fun MochikuRecapSection(
             loadGridLibrary = loadGridLibrary,
             username = username,
             onDismissRequest = { showGridDialog = false },
+        )
+    }
+
+    val activeRank = recapData?.rankProgress
+    if (showRankLadderDialog && activeRank != null) {
+        OtakuRankLadderDialog(
+            initialRangeMode = rangeMode,
+            activeRankProgress = activeRank,
+            onDismissRequest = { showRankLadderDialog = false },
         )
     }
 

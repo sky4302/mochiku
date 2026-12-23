@@ -87,6 +87,8 @@ fun MochikuIdCard(
     modifier: Modifier = Modifier,
     // KMK -->
     recentStamps: List<StampState> = emptyList(),
+    rankBadge: String? = null,
+    rankTier: RankTier? = null,
     // KMK <--
 ) {
     Box(
@@ -110,6 +112,8 @@ fun MochikuIdCard(
             onEditProfileClick = onEditProfileClick,
             hintText = "TAP TO UNLOCK RECAP >",
             recentStamps = recentStamps,
+            rankBadge = rankBadge,
+            rankTier = rankTier,
         )
     }
 }
@@ -127,6 +131,8 @@ internal fun MochikuIdCardFrontContent(
     disableHardwareBitmap: Boolean = false,
     onAvatarSettled: (() -> Unit)? = null,
     recentStamps: List<StampState> = emptyList(),
+    rankBadge: String? = null,
+    rankTier: RankTier? = null,
 ) {
     val context = LocalContext.current
     val editableModifier = if (onEditProfileClick != null) {
@@ -156,23 +162,35 @@ internal fun MochikuIdCardFrontContent(
             ) {
                 // Top User ID row
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = editableModifier,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(
-                        text = "PROFILE USR#$cardNumber",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.5.sp,
-                        maxLines = 1,
-                    )
-                    if (onEditProfileClick != null) {
-                        Icon(
-                            imageVector = Icons.Outlined.Edit,
-                            contentDescription = "Edit Profile",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(11.dp),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = editableModifier,
+                    ) {
+                        Text(
+                            text = "PROFILE USR#$cardNumber",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.5.sp,
+                            maxLines = 1,
+                        )
+                        if (onEditProfileClick != null) {
+                            Icon(
+                                imageVector = Icons.Outlined.Edit,
+                                contentDescription = "Edit Profile",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(11.dp),
+                            )
+                        }
+                    }
+                    if (!rankBadge.isNullOrBlank() && rankTier != null) {
+                        RankPeriodPill(
+                            badgeText = rankBadge,
+                            tier = rankTier,
                         )
                     }
                 }

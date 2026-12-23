@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -54,18 +55,22 @@ import eu.kanade.presentation.more.profile.MochikuMangaStat
 import eu.kanade.presentation.more.profile.PassportReceipt
 import eu.kanade.presentation.more.profile.PassportShare
 import eu.kanade.presentation.more.profile.PassportSnapshot
+import eu.kanade.presentation.more.profile.RankCrest
 import eu.kanade.presentation.more.profile.ReaderProfile
 import eu.kanade.presentation.more.profile.ReceiptItems
 import eu.kanade.presentation.more.profile.SharePrivacy
 import eu.kanade.presentation.more.profile.computeRecapStats
 import eu.kanade.presentation.more.profile.mochikuDotColor
 import eu.kanade.presentation.more.profile.mochikuDotMatrix
+import eu.kanade.presentation.more.profile.rememberRankTierPalette
 import eu.kanade.presentation.more.profile.thermalPaper
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import tachiyomi.domain.history.model.PassportStamp
 import tachiyomi.domain.history.model.StampState
 import tachiyomi.i18n.kmk.KMR
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
+import java.text.NumberFormat
 import java.time.LocalDate
 import java.util.Locale
 
@@ -87,17 +92,18 @@ fun TopFiveShareCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            val rankPalette = rememberRankTierPalette(data.rankProgress.tier)
             Surface(
                 shape = CircleShape,
-                color = colorScheme.surfaceContainer,
-                border = mochikuCardBorderStroke(),
+                color = rankPalette.container,
+                border = BorderStroke(1.dp, rankPalette.border),
             ) {
                 Text(
                     text = "✦ ${data.receipt.chaptersRead} CH · ${data.rankLabel} ✦",
                     fontFamily = FontFamily.Monospace,
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.Bold,
-                    color = colorScheme.primary,
+                    color = rankPalette.accent,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                 )
             }
@@ -411,6 +417,8 @@ fun ReaderIdShareCard(
                     disableHardwareBitmap = true,
                     onAvatarSettled = { avatarLoaded = true },
                     recentStamps = data.unlockedStamps,
+                    rankBadge = data.rankProgress.idBadgeText,
+                    rankTier = data.rankProgress.tier,
                 )
             }
 
@@ -532,6 +540,121 @@ fun StampsShareCard(
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun OtakuRankShareCard(
+    data: PassportShare,
+    modifier: Modifier = Modifier,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val rank = data.rankProgress
+    val palette = rememberRankTierPalette(rank.tier)
+    val numberFormat = remember { NumberFormat.getIntegerInstance() }
+    val chaptersFormatted = remember(rank.chaptersRead) { numberFormat.format(rank.chaptersRead) }
+
+    StoryCardShell(
+        monthLabel = data.monthLabel,
+        modifier = modifier,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = colorScheme.surfaceContainer,
+            border = BorderStroke(1.2.dp, palette.border.copy(alpha = 0.7f)),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "${data.profile.username} · ${data.profile.cardNumber}",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    color = colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+
+                RankCrest(
+                    tier = rank.tier,
+                    size = 76.dp,
+                    fontSize = 24.sp,
+                )
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = rank.title.uppercase(Locale.ENGLISH),
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Black,
+                        color = colorScheme.onSurface,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = pluralStringResource(
+                            KMR.plurals.otaku_rank_chapters_recorded,
+                            rank.chaptersRead,
+                            chaptersFormatted,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                val next = rank.nextTier
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    LinearProgressIndicator(
+                        progress = { rank.progressFraction },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(7.dp)
+                            .clip(RoundedCornerShape(50)),
+                        color = palette.accent,
+                        trackColor = colorScheme.surfaceContainerHighest,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = rank.shortRankLabel,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.accent,
+                        )
+                        Text(
+                            text = if (next != null) {
+                                val rem = numberFormat.format(rank.chaptersRemaining)
+                                pluralStringResource(
+                                    KMR.plurals.otaku_rank_chapters_to_next,
+                                    rank.chaptersRemaining,
+                                    rem,
+                                    next.tier.code,
+                                )
+                            } else {
+                                stringResource(KMR.strings.otaku_rank_max_reached)
+                            },
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            color = colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
@@ -763,6 +886,14 @@ private fun BarcodeShareCardPreview() {
 private fun StampsShareCardPreview() {
     TachiyomiPreviewTheme {
         StampsShareCard(data = SampleSnapshot.share(SharePrivacy.Visible))
+    }
+}
+
+@PreviewLightDark
+@Composable
+private fun OtakuRankShareCardPreview() {
+    TachiyomiPreviewTheme {
+        OtakuRankShareCard(data = SampleSnapshot.share(SharePrivacy.Visible))
     }
 }
 // KMK <--

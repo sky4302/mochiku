@@ -167,8 +167,13 @@ class ReaderPassportTest {
         val hidden = snapshot.share(SharePrivacy.Hidden)
         visible.profile.username shouldBe "Mika"
         visible.barcode shouldBe snapshot.barcode
-        visible.rankLabel shouldBe "S-RANK"
+        visible.rankLabel shouldBe "D-RANK · EXPLORER"
+        visible.rankProgress.tier shouldBe RankTier.D
+        visible.rankProgress.chaptersRead shouldBe 20
         visible.topFive shouldBe snapshot.data.topFive
+        hidden.rankLabel shouldBe "D-RANK · EXPLORER"
+        hidden.rankProgress.tier shouldBe RankTier.D
+        hidden.rankProgress.chaptersRead shouldBe 20
         hidden.topFive.map { it.shareOfHero } shouldBe listOf(1f, .08f, .08f, .08f, .08f)
         snapshot.receipt.manga.size shouldBe 6
         visible.receipt.authors.size shouldBe 4
@@ -440,21 +445,74 @@ class ReaderPassportTest {
     }
 
     @Test
-    fun `rank thresholds stay independent of the annual target and compact receipts allow eight titles without authors`() = runTest {
-        val entries = List(20) { idx -> entry(idx.toLong(), "Title $idx", null, epochMs(2026, 11, 14), 1) }
-        loadReading(entries.take(9)).rank.label shouldBe "ADVENTURER"
-        loadReading(entries.take(10)).rank.label shouldBe "A-RANK"
-        loadReading(entries.take(19)).rank.label shouldBe "A-RANK"
+    fun `rank thresholds stay independent of recap targets and compact receipts allow eight titles without authors`() = runTest {
+        val entries = List(25) { idx -> entry(idx.toLong(), "Title $idx", null, epochMs(2026, 11, 14), 1) }
+        loadReading(entries.take(0)).rankProgress.tier shouldBe RankTier.UNRANKED
+        loadReading(entries.take(9)).rankProgress.tier shouldBe RankTier.E
+        loadReading(entries.take(10)).rankProgress.tier shouldBe RankTier.D
+        loadReading(entries.take(24)).rankProgress.tier shouldBe RankTier.D
+        loadReading(entries.take(25)).rankProgress.tier shouldBe RankTier.C
+
+        // Same 25 chapters in Year mode is E-Rank while annual recap target stays 100
         val full = loadReading(entries, rangeMode = RecapRangeMode.YEAR)
-        full.rank.label shouldBe "S-RANK"
+        full.rankProgress.tier shouldBe RankTier.E
+        full.rankProgress.title shouldBe "New Adventurer"
         full.chapterTarget shouldBe 100
         full.currentDay shouldBe 324
         full.totalDays shouldBe 365
+
         val month = loadSnapshot(entries)
+        month.data.rankProgress.tier shouldBe RankTier.C
         month.data.chapterTarget shouldBe 10
         month.data.currentDay shouldBe 20
         month.data.totalDays shouldBe 30
         month.share(SharePrivacy.Visible).receipt.manga.size shouldBe 8
+    }
+
+    @Test
+    fun `period switching, history deletion, reread movement, and leap year keep rank progress accurate`() = runTest {
+        // 2024 is a leap year (Feb has 29 days, year has 366 days)
+        val leapClock = Clock.fixed(Instant.parse("2024-02-29T12:00:00Z"), utc)
+        var entries = List(30) { idx ->
+            entry(idx.toLong(), "Series $idx", null, Instant.parse("2024-02-15T12:00:00Z").toEpochMilli(), 1)
+        }
+        val passport = ReaderPassport(
+            backgroundScope,
+            PassportReadingSource { start, end ->
+                ReadingFacts(entries.filter { it.readAtMs >= start && it.readAtMs < end }, emptyList(), 0)
+            },
+            MochikuProfileStore(SavedPreferences(), leapClock, MemoryPhotos()),
+            leapClock,
+            StandardTestDispatcher(testScheduler),
+        )
+
+        passport.recap(RecapRangeMode.MONTH)
+        runCurrent()
+        val febSnapshot = passport.ready()
+        febSnapshot.data.totalDays shouldBe 29
+        febSnapshot.data.rankProgress.tier shouldBe RankTier.C
+        febSnapshot.data.rankProgress.idBadgeText shouldBe "C · FEB 2024"
+
+        // Switching to YEAR updates rank to E (30 < 100), without altering the held Feb snapshot
+        passport.recap(RecapRangeMode.YEAR)
+        runCurrent()
+        val yearSnapshot = passport.ready()
+        yearSnapshot.data.totalDays shouldBe 366
+        yearSnapshot.data.rankProgress.tier shouldBe RankTier.E
+        febSnapshot.data.rankProgress.tier shouldBe RankTier.C
+
+        // History deletion removes 25 chapters -> Month drops from C (30) to E (5)
+        entries = entries.take(5)
+        passport.recap(RecapRangeMode.MONTH)
+        runCurrent()
+        passport.ready().data.rankProgress.tier shouldBe RankTier.E
+
+        // Rereading chapters moves timestamps out of Feb 2024 into Mar 2024 -> Feb becomes Unranked
+        val marMs = Instant.parse("2024-03-02T12:00:00Z").toEpochMilli()
+        entries = entries.map { it.copy(readAtMs = marMs) }
+        passport.recap(RecapRangeMode.MONTH)
+        runCurrent()
+        passport.ready().data.rankProgress.tier shouldBe RankTier.UNRANKED
     }
 
     @Test

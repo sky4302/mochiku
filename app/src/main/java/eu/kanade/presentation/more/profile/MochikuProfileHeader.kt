@@ -178,6 +178,8 @@ fun MochikuProfileHeader(
                     onEditProfileClick = { showEditProfileDialog = true },
                     onLaunchRecap = { showStoryRecapDialog = true },
                     recentStamps = recentStamps,
+                    rankBadge = snapshot?.data?.rankProgress?.idBadgeText,
+                    rankTier = snapshot?.data?.rankProgress?.tier,
                 )
 
                 val pullPx = pullOffsetProvider()

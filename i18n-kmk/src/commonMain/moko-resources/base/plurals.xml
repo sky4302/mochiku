@@ -17,4 +17,12 @@
         <item quantity="one">Read for %1$d minute</item>
         <item quantity="other">Read for %1$d minutes</item>
     </plurals>
+    <plurals name="otaku_rank_chapters_recorded">
+        <item quantity="one">%1$s chapter recorded</item>
+        <item quantity="other">%1$s chapters recorded</item>
+    </plurals>
+    <plurals name="otaku_rank_chapters_to_next">
+        <item quantity="one">%1$s chapter to %2$s</item>
+        <item quantity="other">%1$s chapters to %2$s</item>
+    </plurals>
 </resources>

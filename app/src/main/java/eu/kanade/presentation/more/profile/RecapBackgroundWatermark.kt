@@ -377,7 +377,7 @@ private fun MilestoneBackground(
     strongAlpha: Float,
 ) {
     val chapters = data?.monthChaptersRead ?: 0
-    val rankLabel = (data?.rank ?: ReaderRank.Adventurer).label
+    val rankLabel = data?.rankProgress?.shortRankLabel ?: "UNRANKED"
     Box(
         modifier = Modifier.fillMaxSize().clipToBounds(),
         contentAlignment = Alignment.Center,

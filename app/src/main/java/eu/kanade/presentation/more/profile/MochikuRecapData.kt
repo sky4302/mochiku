@@ -121,12 +121,6 @@ data class MochikuAuthorStat(
         get() = formatDurationMs(durationMs, showSubMinuteLabel = true)
 }
 
-enum class ReaderRank(val label: String, val milestone: String) {
-    S("S-RANK", "S-RANK OTAKU RATING"),
-    A("A-RANK", "A-RANK READER STATUS"),
-    Adventurer("ADVENTURER", "ADVENTURER STATUS"),
-}
-
 data class MochikuRecapData(
     val date: LocalDate,
     val allTimeDurationFormatted: String,
@@ -159,11 +153,7 @@ data class MochikuRecapData(
     val currentDay = if (isYearMode) date.dayOfYear else date.dayOfMonth
     val totalDays = if (isYearMode) date.lengthOfYear() else date.lengthOfMonth()
     val chapterTarget = if (isYearMode) 100 else 10
-    val rank = when {
-        monthChaptersRead >= 20 -> ReaderRank.S
-        monthChaptersRead >= 10 -> ReaderRank.A
-        else -> ReaderRank.Adventurer
-    }
+    val rankProgress = RankLadder.evaluate(rangeMode, monthChaptersRead, date)
     val coverGridTiles = buildCoverGridTiles(this).toImmutableList()
     val topFive = buildTopFiveEntries(topMangaList).toImmutableList()
     val persona = resolveReadingTimePersona(hourlyBuckets, hourlyPeakHours)
