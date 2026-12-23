@@ -288,12 +288,23 @@ class WebtoonViewer(
      */
     private fun onTransitionSelected(transition: ChapterTransition) {
         logcat { "onTransitionSelected: $transition" }
+        // KMK -->
+        if (transition is ChapterTransition.Next) {
+            activity.onChapterTransitionSelected(transition)
+        }
+        // KMK <--
         val toChapter = transition.to
         if (toChapter != null) {
             logcat { "Request preload destination chapter because we're on the transition" }
             activity.requestPreloadChapter(toChapter)
         }
     }
+
+    // KMK -->
+    fun stopMotion() {
+        recycler.stopScroll()
+    }
+    // KMK <--
 
     /**
      * Tells this viewer to set the given [chapters] as active.

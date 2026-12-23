@@ -349,4 +349,34 @@
     <string name="theme_light_at">Light at %1$s</string>
     <string name="theme_dark_at">Dark at %1$s</string>
     <string name="theme_times_must_differ">Choose different start times for light and dark mode.</string>
+    <!-- KMK -->
+    <string name="pref_category_reading_reminders">Reading Reminders</string>
+    <string name="pref_one_last_chapter">One Last Chapter</string>
+    <string name="pref_one_last_chapter_summary">Remind me when it\'s time to rest</string>
+    <string name="pref_reminder_bedtime">Bedtime</string>
+    <string name="pref_reminder_morning_reset">Morning reset</string>
+    <string name="pref_reminder_early">Early reminder</string>
+    <string name="pref_reminder_early_off">Off</string>
+    <string name="pref_reminder_snooze">Snooze duration</string>
+    <string name="pref_reminder_finish_current">Finish current chapter</string>
+    <string name="pref_reminder_finish_current_summary">Allow the current chapter to end before stopping</string>
+    <string name="pref_reminder_max_grace">Maximum extra time</string>
+    <string name="pref_reminder_pause_auto_scroll">Pause auto-scroll</string>
+    <string name="pref_reminder_vibration">Gentle vibration</string>
+    <string name="reminder_times_must_differ">Bedtime and morning reset must differ.</string>
+    <string name="reminder_title_standard">One last chapter?</string>
+    <string name="reminder_body_standard">Your next adventure can wait until tomorrow.</string>
+    <string name="reminder_title_midnight">It\'s already midnight.</string>
+    <string name="reminder_title_late_time">It\'s already %1$s.</string>
+    <string name="reminder_body_extended_twice">You\'ve extended your bedtime twice. Your adventure will still be here tomorrow.</string>
+    <string name="reminder_body_late_entry">Would you like a short reading session?</string>
+    <string name="reminder_title_chapter_complete">%1$s complete!</string>
+    <string name="reminder_body_chapter_complete">A good place to pause.</string>
+    <string name="reminder_chapter_page_progress">%1$s · Page %2$d of %3$d</string>
+    <string name="reminder_action_save_and_stop">Save &amp; stop reading</string>
+    <string name="reminder_action_stop_tonight">Stop for tonight</string>
+    <string name="reminder_action_stop_reading">Stop reading</string>
+    <string name="reminder_action_finish_chapter">Finish this chapter</string>
+    <string name="reminder_action_skip_tonight">Skip tonight</string>
+    <string name="reminder_dismiss">Dismiss</string>
 </resources>

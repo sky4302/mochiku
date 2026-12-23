@@ -76,3 +76,8 @@ A drag previews a logical tab through immutable `CapsuleMotion` snapshots. The s
 
 ### `AppThemeController`
 Applies the selected System, Light or Dark mode, or resolves Scheduled from the current local time. A `LocalTimeWindow` includes the light start and excludes the dark start, including across midnight. The default light window is 07:00 to 19:00. Scheduled switches wait until readers and exports finish, then use the current clock. An explicit manual mode takes effect immediately.
+
+## Reading reminders
+
+### `ReadingReminderSession`
+Owns the optional One Last Chapter bedtime reminder per reader session (`eu.kanade.tachiyomi.ui.reader.ReadingReminderSession`), backed by pure `BedtimePolicy` and `LocalTimeWindow` calculations. Tracks the active night window across midnight (`23:30` to `06:00` by default), one-time early reminder capsule, late-entry detection, snooze expiry (`15` min), one-per-night chapter grace (`15` min cap), dialog deferral, and auto-scroll/Webtoon pause state. Persists non-identifying night flags through `ReaderPreferences` while keeping incognito decisions strictly in memory.

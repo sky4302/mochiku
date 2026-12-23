@@ -1,3 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- KMK -->
+    <plurals name="pref_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <plurals name="reminder_bedtime_in">
+        <item quantity="one">Bedtime in %1$d minute</item>
+        <item quantity="other">Bedtime in %1$d minutes</item>
+    </plurals>
+    <plurals name="reminder_more_minutes">
+        <item quantity="one">%1$d more minute</item>
+        <item quantity="other">%1$d more minutes</item>
+    </plurals>
+    <plurals name="reminder_read_for_minutes">
+        <item quantity="one">Read for %1$d minute</item>
+        <item quantity="other">Read for %1$d minutes</item>
+    </plurals>
 </resources>

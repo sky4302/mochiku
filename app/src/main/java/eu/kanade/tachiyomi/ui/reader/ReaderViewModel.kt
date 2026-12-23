@@ -35,6 +35,7 @@ import eu.kanade.tachiyomi.source.online.all.MergedSource
 import eu.kanade.tachiyomi.ui.reader.chapter.ReaderChapterItem
 import eu.kanade.tachiyomi.ui.reader.loader.ChapterLoader
 import eu.kanade.tachiyomi.ui.reader.loader.DownloadPageLoader
+import eu.kanade.tachiyomi.ui.reader.model.ChapterTransition
 import eu.kanade.tachiyomi.ui.reader.model.InsertPage
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
@@ -61,7 +62,11 @@ import exh.util.mangaType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -150,6 +155,19 @@ class ReaderViewModel @JvmOverloads constructor(
 
     private val eventChannel = Channel<Event>()
     val eventFlow = eventChannel.receiveAsFlow()
+
+    // KMK -->
+    private val mutableReminderState = MutableStateFlow(ReadingReminderState())
+    internal val reminderState: StateFlow<ReadingReminderState> = mutableReminderState.asStateFlow()
+
+    private val mutableReminderEffects = MutableSharedFlow<ReminderEffect>(extraBufferCapacity = 4)
+    internal val reminderEffects: SharedFlow<ReminderEffect> = mutableReminderEffects.asSharedFlow()
+
+    private var reminderSession: ReadingReminderSession? = null
+    private var isReminderForeground = false
+    private var reminderChapterReadySent = false
+    private var lastReminderChapterId = -1L
+    // KMK <--
 
     /**
      * The manga loaded in the reader. It can be null when instantiated for a short time.
@@ -389,6 +407,15 @@ class ReaderViewModel @JvmOverloads constructor(
             }
             .launchIn(viewModelScope)
         // SY <--
+
+        // KMK -->
+        state.map { it.dialog != null || it.isLoadingAdjacentChapter }
+            .distinctUntilChanged()
+            .onEach { hasDialog ->
+                reminderSession?.dispatch(ReminderEvent.BlockingDialogChanged(hasDialog))
+            }
+            .launchIn(viewModelScope)
+        // KMK <--
     }
 
     override fun onCleared() {
@@ -469,6 +496,12 @@ class ReaderViewModel @JvmOverloads constructor(
                         )
                     }
                     if (chapterId == -1L) chapterId = initialChapterId
+                    // KMK -->
+                    val isIncognito = incognitoMode
+                    withUIContext {
+                        ensureReminderSession(isIncognito)
+                    }
+                    // KMK <--
 
                     val context = Injekt.get<Application>()
                     // val source = sourceManager.getOrStub(manga.source)
@@ -690,6 +723,41 @@ class ReaderViewModel @JvmOverloads constructor(
 
         val selectedChapter = page.chapter
         val pages = selectedChapter.pages ?: return
+
+        // KMK -->
+        selectedChapter.chapter.id?.let { selectedChapterId ->
+            val session = ensureReminderSession(incognitoMode)
+            if (!reminderChapterReadySent) {
+                reminderChapterReadySent = true
+                lastReminderChapterId = selectedChapterId
+                session.dispatch(
+                    ReminderEvent.ChapterReady(
+                        chapterId = selectedChapterId,
+                        chapterLabel = selectedChapter.chapter.name,
+                        pageNumber = page.number,
+                        totalPages = pages.size,
+                    ),
+                )
+            } else if (selectedChapterId != lastReminderChapterId) {
+                lastReminderChapterId = selectedChapterId
+                session.dispatch(
+                    ReminderEvent.ActiveChapterChanged(
+                        chapterId = selectedChapterId,
+                        chapterLabel = selectedChapter.chapter.name,
+                        pageNumber = page.number,
+                        totalPages = pages.size,
+                    ),
+                )
+            } else {
+                session.dispatch(
+                    ReminderEvent.PageChanged(
+                        pageNumber = page.number,
+                        totalPages = pages.size,
+                    ),
+                )
+            }
+        }
+        // KMK <--
 
         // Save last page read and mark as read if needed
         viewModelScope.launchNonCancellable {
@@ -1207,6 +1275,47 @@ class ReaderViewModel @JvmOverloads constructor(
     fun closeDialog() {
         mutableState.update { it.copy(dialog = null) }
     }
+
+    // KMK -->
+    private fun ensureReminderSession(isIncognito: Boolean): ReadingReminderSession {
+        reminderSession?.let { return it }
+        val session = ReadingReminderSession(
+            scope = viewModelScope,
+            preferences = readerPreferences,
+            incognito = isIncognito,
+        )
+        reminderSession = session
+        session.state
+            .onEach { mutableReminderState.value = it }
+            .launchIn(viewModelScope)
+        session.effects
+            .onEach { mutableReminderEffects.emit(it) }
+            .launchIn(viewModelScope)
+        session.dispatch(ReminderEvent.ForegroundChanged(isReminderForeground))
+        val hasDialog = state.value.dialog != null || state.value.isLoadingAdjacentChapter
+        session.dispatch(ReminderEvent.BlockingDialogChanged(hasDialog))
+        return session
+    }
+
+    fun onReaderForegroundChanged(isForeground: Boolean) {
+        isReminderForeground = isForeground
+        reminderSession?.dispatch(ReminderEvent.ForegroundChanged(isForeground))
+    }
+
+    fun onChapterTransitionSelected(transition: ChapterTransition.Next) {
+        val completedId = transition.from.chapter.id ?: return
+        reminderSession?.dispatch(
+            ReminderEvent.ChapterTransitionReached(
+                completedChapterId = completedId,
+                chapterLabel = transition.from.chapter.name,
+            ),
+        )
+    }
+
+    internal fun dispatchReminder(event: ReminderEvent) {
+        reminderSession?.dispatch(event)
+    }
+    // KMK <--
 
     fun setBrightnessOverlayValue(value: Int) {
         mutableState.update { it.copy(brightnessOverlayValue = value) }

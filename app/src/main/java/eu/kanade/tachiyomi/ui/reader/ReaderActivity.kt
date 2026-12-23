@@ -68,6 +68,7 @@ import eu.kanade.domain.manga.model.readingMode
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.reader.ChapterListDialog
 import eu.kanade.presentation.reader.DisplayRefreshHost
+import eu.kanade.presentation.reader.OneLastChapterOverlay
 import eu.kanade.presentation.reader.OrientationSelectDialog
 import eu.kanade.presentation.reader.ReaderContentOverlay
 import eu.kanade.presentation.reader.ReaderPageActionsDialog
@@ -93,6 +94,7 @@ import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.AddToLibra
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.Error
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.Success
 import eu.kanade.tachiyomi.ui.reader.loader.HttpPageLoader
+import eu.kanade.tachiyomi.ui.reader.model.ChapterTransition
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
@@ -121,6 +123,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
@@ -320,6 +323,25 @@ class ReaderActivity : BaseActivity() {
                 }
             }
             .launchIn(lifecycleScope)
+
+        // KMK -->
+        viewModel.reminderState
+            .map { it.pausesMotion }
+            .distinctUntilChanged()
+            .filter { it }
+            .onEach {
+                (viewModel.state.value.viewer as? WebtoonViewer)?.stopMotion()
+            }
+            .launchIn(lifecycleScope)
+
+        viewModel.reminderEffects
+            .onEach { effect ->
+                when (effect) {
+                    ReminderEffect.ExitReader -> finish()
+                }
+            }
+            .launchIn(lifecycleScope)
+        // KMK <--
     }
 
     private fun ReaderActivityBinding.setComposeOverlay(): Unit = composeOverlay.setComposeContent {
@@ -358,6 +380,14 @@ class ReaderActivity : BaseActivity() {
                 ContentOverlay(state = state)
 
                 AppBars(state = state)
+
+                // KMK -->
+                val reminderState by viewModel.reminderState.collectAsState()
+                OneLastChapterOverlay(
+                    state = reminderState,
+                    onEvent = viewModel::dispatchReminder,
+                )
+                // KMK <--
             }
 
             // KMK -->
@@ -551,6 +581,20 @@ class ReaderActivity : BaseActivity() {
         config = null
         menuToggleToast?.cancel()
         readingModeToast?.cancel()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // KMK -->
+        viewModel.onReaderForegroundChanged(true)
+        // KMK <--
+    }
+
+    override fun onStop() {
+        // KMK -->
+        viewModel.onReaderForegroundChanged(false)
+        // KMK <--
+        super.onStop()
     }
 
     override fun onPause() {
@@ -811,7 +855,7 @@ class ReaderActivity : BaseActivity() {
                     repeatOnLifecycle(Lifecycle.State.STARTED) {
                         val interval = intervalFloat.seconds
                         while (true) {
-                            if (!viewModel.state.value.menuVisible) {
+                            if (!viewModel.state.value.menuVisible && !viewModel.reminderState.value.pausesMotion) {
                                 viewModel.state.value.viewer.let { v ->
                                     when (v) {
                                         is PagerViewer -> v.moveToNext()
@@ -1202,6 +1246,12 @@ class ReaderActivity : BaseActivity() {
         // SY <--
         viewModel.onPageSelected(page, /* SY --> */ currentPageText, hasExtraPage /* SY <-- */)
     }
+
+    // KMK -->
+    fun onChapterTransitionSelected(transition: ChapterTransition.Next) {
+        viewModel.onChapterTransitionSelected(transition)
+    }
+    // KMK <--
 
     /**
      * Called from the viewer whenever a [page] is long clicked. A bottom sheet with a list of

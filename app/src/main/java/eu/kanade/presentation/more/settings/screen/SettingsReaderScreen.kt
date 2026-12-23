@@ -1,11 +1,19 @@
 package eu.kanade.presentation.more.settings.screen
 
+// KMK -->
+import android.app.TimePickerDialog
+import android.text.format.DateFormat
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import eu.kanade.presentation.more.settings.Preference
+import eu.kanade.presentation.reader.rememberLocalTimeFormatter
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderBottomButton
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
@@ -14,6 +22,7 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences.WebtoonScaleType
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerConfig
 import eu.kanade.tachiyomi.util.system.hasDisplayCutout
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableMap
@@ -26,6 +35,8 @@ import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.text.NumberFormat
+import java.time.LocalTime
+// KMK <--
 
 object SettingsReaderScreen : SearchableSettings {
     @Suppress("unused")
@@ -110,6 +121,9 @@ object SettingsReaderScreen : SearchableSettings {
             // SY <--
             getNavigationGroup(readerPreferences = readerPref),
             getActionsGroup(readerPreferences = readerPref),
+            // KMK -->
+            getReadingRemindersGroup(readerPreferences = readerPref),
+            // KMK <--
             // SY -->
             getPageDownloadingGroup(readerPreferences = readerPref),
             getForkSettingsGroup(readerPreferences = readerPref),
@@ -675,4 +689,117 @@ object SettingsReaderScreen : SearchableSettings {
         )
     }
     // SY <--
+
+    // KMK -->
+    private enum class ReminderTimeTarget { Bedtime, MorningReset }
+
+    @Composable
+    private fun getReadingRemindersGroup(readerPreferences: ReaderPreferences): Preference.PreferenceGroup {
+        val context = LocalContext.current
+        val enabled by readerPreferences.oneLastChapterEnabled().collectAsState()
+        val bedtimePref = readerPreferences.oneLastChapterBedtime()
+        val bedtime by bedtimePref.collectAsState()
+        val morningResetPref = readerPreferences.oneLastChapterMorningReset()
+        val morningReset by morningResetPref.collectAsState()
+        val finishCurrent by readerPreferences.oneLastChapterFinishCurrent().collectAsState()
+        val formatter = rememberLocalTimeFormatter()
+        val use24Hour = DateFormat.is24HourFormat(context)
+        var editingTarget by remember { mutableStateOf<ReminderTimeTarget?>(null) }
+
+        editingTarget?.let { target ->
+            DisposableEffect(context, target, bedtime, morningReset, use24Hour) {
+                val initial = if (target == ReminderTimeTarget.Bedtime) bedtime else morningReset
+                val dialog = TimePickerDialog(
+                    context,
+                    { _, hour, minute ->
+                        val picked = LocalTime.of(hour, minute)
+                        val other = if (target == ReminderTimeTarget.Bedtime) morningReset else bedtime
+                        if (picked == other) {
+                            context.toast(KMR.strings.reminder_times_must_differ)
+                        } else if (target == ReminderTimeTarget.Bedtime) {
+                            bedtimePref.set(picked)
+                        } else {
+                            morningResetPref.set(picked)
+                        }
+                    },
+                    initial.hour,
+                    initial.minute,
+                    use24Hour,
+                )
+                dialog.setOnDismissListener { editingTarget = null }
+                dialog.show()
+                onDispose {
+                    dialog.setOnDismissListener(null)
+                    dialog.dismiss()
+                }
+            }
+        }
+
+        val minuteEntries = listOf(5, 10, 15, 20, 30)
+            .associateWith { pluralStringResource(KMR.plurals.pref_minutes, it, it) }
+            .toImmutableMap()
+
+        return Preference.PreferenceGroup(
+            title = stringResource(KMR.strings.pref_category_reading_reminders),
+            preferenceItems = persistentListOf(
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = readerPreferences.oneLastChapterEnabled(),
+                    title = stringResource(KMR.strings.pref_one_last_chapter),
+                    subtitle = stringResource(KMR.strings.pref_one_last_chapter_summary),
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(KMR.strings.pref_reminder_bedtime),
+                    subtitle = bedtime.format(formatter),
+                    enabled = enabled,
+                    onClick = { editingTarget = ReminderTimeTarget.Bedtime },
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(KMR.strings.pref_reminder_morning_reset),
+                    subtitle = morningReset.format(formatter),
+                    enabled = enabled,
+                    onClick = { editingTarget = ReminderTimeTarget.MorningReset },
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = readerPreferences.oneLastChapterEarlyMinutes(),
+                    entries = persistentMapOf(
+                        0 to stringResource(KMR.strings.pref_reminder_early_off),
+                        5 to pluralStringResource(KMR.plurals.pref_minutes, 5, 5),
+                        10 to pluralStringResource(KMR.plurals.pref_minutes, 10, 10),
+                        15 to pluralStringResource(KMR.plurals.pref_minutes, 15, 15),
+                    ),
+                    title = stringResource(KMR.strings.pref_reminder_early),
+                    enabled = enabled,
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = readerPreferences.oneLastChapterSnoozeMinutes(),
+                    entries = minuteEntries,
+                    title = stringResource(KMR.strings.pref_reminder_snooze),
+                    enabled = enabled,
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = readerPreferences.oneLastChapterFinishCurrent(),
+                    title = stringResource(KMR.strings.pref_reminder_finish_current),
+                    subtitle = stringResource(KMR.strings.pref_reminder_finish_current_summary),
+                    enabled = enabled,
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = readerPreferences.oneLastChapterMaxGraceMinutes(),
+                    entries = minuteEntries,
+                    title = stringResource(KMR.strings.pref_reminder_max_grace),
+                    enabled = enabled && finishCurrent,
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = readerPreferences.oneLastChapterPauseAutoScroll(),
+                    title = stringResource(KMR.strings.pref_reminder_pause_auto_scroll),
+                    enabled = enabled,
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = readerPreferences.oneLastChapterVibration(),
+                    title = stringResource(KMR.strings.pref_reminder_vibration),
+                    enabled = enabled,
+                ),
+            ),
+        )
+    }
+    // KMK <--
 }

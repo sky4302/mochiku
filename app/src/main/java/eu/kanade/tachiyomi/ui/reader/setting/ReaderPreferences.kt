@@ -1,15 +1,19 @@
 package eu.kanade.tachiyomi.ui.reader.setting
 
+// KMK -->
 import android.os.Build
 import androidx.compose.ui.graphics.BlendMode
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerConfig
+import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.getEnum
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
+import java.time.LocalTime
+// KMK <--
 
 class ReaderPreferences(
     private val preferenceStore: PreferenceStore,
@@ -210,6 +214,41 @@ class ReaderPreferences(
 
     fun archiveReaderMode() = preferenceStore.getInt("archive_reader_mode", ArchiveReaderMode.LOAD_FROM_FILE)
     // SY <--
+
+    // KMK -->
+    fun oneLastChapterEnabled() = preferenceStore.getBoolean("pref_one_last_chapter_enabled", false)
+
+    fun oneLastChapterBedtime() = preferenceStore.getObjectFromString(
+        key = "pref_one_last_chapter_bedtime",
+        defaultValue = LocalTime.of(23, 30),
+        serializer = LocalTime::toString,
+        deserializer = LocalTime::parse,
+    )
+
+    fun oneLastChapterMorningReset() = preferenceStore.getObjectFromString(
+        key = "pref_one_last_chapter_morning_reset",
+        defaultValue = LocalTime.of(6, 0),
+        serializer = LocalTime::toString,
+        deserializer = LocalTime::parse,
+    )
+
+    fun oneLastChapterEarlyMinutes() = preferenceStore.getInt("pref_one_last_chapter_early_minutes", 10)
+
+    fun oneLastChapterSnoozeMinutes() = preferenceStore.getInt("pref_one_last_chapter_snooze_minutes", 15)
+
+    fun oneLastChapterFinishCurrent() = preferenceStore.getBoolean("pref_one_last_chapter_finish_current", true)
+
+    fun oneLastChapterMaxGraceMinutes() = preferenceStore.getInt("pref_one_last_chapter_max_grace_minutes", 15)
+
+    fun oneLastChapterPauseAutoScroll() = preferenceStore.getBoolean("pref_one_last_chapter_pause_auto_scroll", true)
+
+    fun oneLastChapterVibration() = preferenceStore.getBoolean("pref_one_last_chapter_vibration", true)
+
+    fun oneLastChapterNightState() = preferenceStore.getString(
+        Preference.appStateKey("pref_one_last_chapter_night_state"),
+        "",
+    )
+    // KMK <--
 
     enum class FlashColor {
         BLACK,
