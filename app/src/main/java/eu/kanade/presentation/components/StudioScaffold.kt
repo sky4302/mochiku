@@ -129,6 +129,11 @@ private fun rememberExportSession(
             requestWriteAccess = requestWriteAccess,
             capture = { currentCapture(it) },
             output = AndroidExportOutput(context) { context.toast(studio.saved) },
+            // KMK -->
+            deferThemeChanges = {
+                (context.applicationContext as eu.kanade.tachiyomi.App).themeController.deferScheduledChanges()
+            },
+            // KMK <--
             onFailure = { error ->
                 studio.xLogE("Failed to export $studio", error)
                 context.toast(studio.failed)

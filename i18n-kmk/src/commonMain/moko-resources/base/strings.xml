@@ -342,4 +342,11 @@
     <string name="print_share">Share Print</string>
     <string name="print_saved_gallery">Saved print to Pictures/Mochiku/Prints</string>
     <string name="print_export_failed">Failed to export panel print</string>
+    <!-- KMK -->
+    <string name="theme_scheduled">Scheduled</string>
+    <string name="theme_dark_until">Dark mode until %1$s</string>
+    <string name="theme_light_until">Light mode until %1$s</string>
+    <string name="theme_light_at">Light at %1$s</string>
+    <string name="theme_dark_at">Dark at %1$s</string>
+    <string name="theme_times_must_differ">Choose different start times for light and dark mode.</string>
 </resources>

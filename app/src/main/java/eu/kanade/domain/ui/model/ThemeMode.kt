@@ -6,6 +6,9 @@ enum class ThemeMode {
     LIGHT,
     DARK,
     SYSTEM,
+    // KMK -->
+    SCHEDULED,
+    // KMK <--
 }
 
 fun setAppCompatDelegateThemeMode(themeMode: ThemeMode) {
@@ -14,6 +17,9 @@ fun setAppCompatDelegateThemeMode(themeMode: ThemeMode) {
             ThemeMode.LIGHT -> AppCompatDelegate.MODE_NIGHT_NO
             ThemeMode.DARK -> AppCompatDelegate.MODE_NIGHT_YES
             ThemeMode.SYSTEM -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+            // KMK -->
+            ThemeMode.SCHEDULED -> error("Resolve scheduled appearance before applying it")
+            // KMK <--
         },
     )
 }

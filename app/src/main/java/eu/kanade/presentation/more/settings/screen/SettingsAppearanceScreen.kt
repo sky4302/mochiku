@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more.settings.screen
 
+// KMK -->
 import android.app.Activity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.layout.Column
@@ -18,7 +19,6 @@ import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.domain.ui.model.TabletUiMode
 import eu.kanade.domain.ui.model.ThemeMode
-import eu.kanade.domain.ui.model.setAppCompatDelegateThemeMode
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.appearance.AppCustomThemeColorPickerScreen
 import eu.kanade.presentation.more.settings.screen.appearance.AppLanguageScreen
@@ -36,6 +36,7 @@ import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.time.LocalDate
+// KMK <--
 
 object SettingsAppearanceScreen : SearchableSettings {
     @Suppress("unused")
@@ -87,10 +88,10 @@ object SettingsAppearanceScreen : SearchableSettings {
                     Column {
                         AppThemeModePreferenceWidget(
                             value = themeMode,
-                            onItemClick = {
-                                themeModePref.set(it)
-                                setAppCompatDelegateThemeMode(it)
-                            },
+                            // KMK -->
+                            lightHours = uiPreferences.lightHours(),
+                            onItemClick = themeModePref::set,
+                            // KMK <--
                         )
 
                         AppThemePreferenceWidget(

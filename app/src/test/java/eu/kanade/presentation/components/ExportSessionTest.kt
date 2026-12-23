@@ -1,5 +1,9 @@
 package eu.kanade.presentation.components
 
+// KMK -->
+import eu.kanade.domain.ui.AppThemeController
+import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.domain.ui.model.ThemeMode
 import eu.kanade.presentation.more.stats.components.GridAspectRatio
 import eu.kanade.presentation.more.stats.components.PAGE_READER_ID
 import eu.kanade.presentation.more.stats.components.gridExportSnapshot
@@ -16,6 +20,9 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Test
+import tachiyomi.core.common.preference.InMemoryPreferenceStore
+import java.time.LocalTime
+// KMK <--
 
 // KMK -->
 class ExportSessionTest {
@@ -33,6 +40,45 @@ class ExportSessionTest {
         override suspend fun share(image: String, name: String) {
             shares[name] = image
         }
+    }
+
+    @Test
+    fun `an export keeps its original appearance until delivery or permission denial`() = runTest {
+        val ui = UiPreferences(InMemoryPreferenceStore())
+        val mode = ui.themeMode().apply { set(ThemeMode.SCHEDULED) }
+        var time = LocalTime.NOON
+        var applied = ThemeMode.SYSTEM
+        val controller = AppThemeController(mode, ui.lightHours(), { time }) { applied = it }
+        controller.refresh()
+        val gallery = Gallery()
+        val preview = gridExportSnapshot("Favorites", GridAspectRatio.SQUARE_1_1)
+        val permission = CompletableDeferred<Boolean>()
+        val session = ExportSession(
+            scope = this,
+            preview = { preview },
+            requestWriteAccess = { permission.await() },
+            capture = {
+                time = LocalTime.of(19, 0)
+                controller.refresh()
+                applied.name
+            },
+            output = gallery,
+            deferThemeChanges = controller::deferScheduledChanges,
+        )
+
+        session.share()
+        testScheduler.advanceUntilIdle()
+        gallery.shares.values.single() shouldBe "LIGHT"
+        applied shouldBe ThemeMode.DARK
+
+        session.save()
+        time = LocalTime.of(7, 0)
+        controller.refresh()
+        applied shouldBe ThemeMode.DARK
+        permission.complete(false)
+        testScheduler.advanceUntilIdle()
+        applied shouldBe ThemeMode.LIGHT
+        gallery.pictures.isEmpty() shouldBe true
     }
 
     @Test

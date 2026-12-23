@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi
 
+// KMK -->
 import android.annotation.SuppressLint
 import android.app.Application
 import android.app.PendingIntent
@@ -39,6 +40,7 @@ import eu.kanade.domain.KMKDomainModule
 import eu.kanade.domain.SYDomainModule
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.sync.SyncPreferences
+import eu.kanade.domain.ui.AppThemeController
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.setAppCompatDelegateThemeMode
 import eu.kanade.tachiyomi.core.security.PrivacyPreferences
@@ -77,6 +79,7 @@ import exh.log.XLogLogcatLogger
 import exh.log.xLogD
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
 import logcat.AndroidLogcatLogger
 import logcat.LogPriority
@@ -99,7 +102,9 @@ import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
 import java.security.Security
 import java.text.SimpleDateFormat
+import java.time.LocalTime
 import java.util.Locale
+// KMK <--
 
 class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factory {
 
@@ -107,6 +112,15 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
     private val privacyPreferences: PrivacyPreferences by injectLazy()
 
     private val disableIncognitoReceiver = DisableIncognitoReceiver()
+
+    // KMK -->
+    internal lateinit var themeController: AppThemeController
+        private set
+
+    private val themeClock = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = themeController.refresh()
+    }
+    // KMK <--
 
     @SuppressLint("LaunchActivityFromNotification")
     override fun onCreate() {
@@ -215,7 +229,16 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
             .onEach { ImageUtil.hardwareBitmapThreshold = it }
             .launchIn(scope)
 
-        setAppCompatDelegateThemeMode(Injekt.get<UiPreferences>().themeMode().get())
+        // KMK -->
+        val appearance = Injekt.get<UiPreferences>()
+        val mode = appearance.themeMode()
+        val hours = appearance.lightHours()
+        themeController = AppThemeController(mode, hours, LocalTime::now, ::setAppCompatDelegateThemeMode)
+        themeController.refresh()
+        merge(mode.changes(), hours.changes())
+            .onEach { themeController.refresh() }
+            .launchIn(scope)
+        // KMK <--
 
         // KMK -->
         MangaCoverMetadata.load()
@@ -303,6 +326,21 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
     override fun onStart(owner: LifecycleOwner) {
         SecureActivityDelegate.onApplicationStart()
 
+        // KMK -->
+        // The pickers are minute-precision. No alarms or background polling are needed.
+        ContextCompat.registerReceiver(
+            this,
+            themeClock,
+            IntentFilter(Intent.ACTION_TIME_TICK).apply {
+                addAction(Intent.ACTION_TIME_CHANGED)
+                addAction(Intent.ACTION_TIMEZONE_CHANGED)
+                addAction(Intent.ACTION_DATE_CHANGED)
+            },
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        themeController.refresh()
+        // KMK <--
+
         val syncPreferences: SyncPreferences = Injekt.get()
         val syncTriggerOpt = syncPreferences.getSyncTriggerOptions()
         if (syncPreferences.isSyncEnabled() && syncTriggerOpt.syncOnAppResume) {
@@ -315,6 +353,9 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
     }
 
     override fun onStop(owner: LifecycleOwner) {
+        // KMK -->
+        unregisterReceiver(themeClock)
+        // KMK <--
         SecureActivityDelegate.onApplicationStopped()
 
         // AM (DISCORD) -->

@@ -35,6 +35,7 @@ internal class ExportSession<T>(
     private val capture: suspend (ExportSnapshot) -> T,
     private val output: ExportOutput<T>,
     private val now: () -> Long = System::currentTimeMillis,
+    private val deferThemeChanges: () -> AutoCloseable? = { null },
     private val onFailure: (Exception) -> Unit = { throw it },
 ) {
     var active by mutableStateOf<ExportAction?>(null)
@@ -52,6 +53,7 @@ internal class ExportSession<T>(
         if (active != null || !scope.isActive) return
         val snapshot = preview() ?: return
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val themeHold = deferThemeChanges()
             active = action
             try {
                 if (action == ExportAction.Save && !requestWriteAccess()) return@launch
@@ -73,6 +75,7 @@ internal class ExportSession<T>(
                 onFailure(e)
             } finally {
                 active = null
+                themeHold?.close()
             }
         }
     }

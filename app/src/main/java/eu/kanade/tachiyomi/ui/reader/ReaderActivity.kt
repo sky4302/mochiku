@@ -226,6 +226,13 @@ class ReaderActivity : BaseActivity() {
 
         super.onCreate(savedInstanceState)
 
+        // KMK -->
+        // Keep the applied appearance stable through rotation until this reader is cleared.
+        viewModel.addCloseable(
+            "mochiku.scheduledTheme",
+            (application as eu.kanade.tachiyomi.App).themeController.deferScheduledChanges(),
+        )
+        // KMK <--
         binding = ReaderActivityBinding.inflate(layoutInflater)
         setContentView(binding.root)
         binding.setComposeOverlay()

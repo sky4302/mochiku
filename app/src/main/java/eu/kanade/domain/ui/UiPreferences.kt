@@ -1,21 +1,36 @@
 package eu.kanade.domain.ui
 
+// KMK -->
 import androidx.compose.material3.FabPosition
 import com.materialkolor.PaletteStyle
 import eu.kanade.domain.ui.model.AppTheme
+import eu.kanade.domain.ui.model.LocalTimeWindow
 import eu.kanade.domain.ui.model.TabletUiMode
 import eu.kanade.domain.ui.model.ThemeMode
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.getEnum
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+// KMK <--
 
 class UiPreferences(
     private val preferenceStore: PreferenceStore,
 ) {
 
     fun themeMode() = preferenceStore.getEnum("pref_theme_mode_key", ThemeMode.SYSTEM)
+
+    // KMK -->
+    internal fun lightHours() = preferenceStore.getObjectFromString(
+        key = "pref_theme_light_hours",
+        defaultValue = LocalTimeWindow(LocalTime.of(7, 0), LocalTime.of(19, 0)),
+        serializer = { "${it.start}/${it.end}" },
+        deserializer = {
+            LocalTimeWindow(LocalTime.parse(it.substringBefore('/')), LocalTime.parse(it.substringAfter('/')))
+        },
+    )
+    // KMK <--
 
     fun appTheme() = preferenceStore.getEnum(
         "pref_app_theme",

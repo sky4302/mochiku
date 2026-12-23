@@ -71,3 +71,8 @@ Home navigation and Continue Reading share the frosted surface and its tinted fa
 
 ### `SpringCapsuleSelector`
 A drag previews a logical tab through immutable `CapsuleMotion` snapshots. The selector mirrors input and highlight bounds for right-to-left layouts. A change in tab order, width or direction cancels the preview. Navigation accepts a drag back to the selected tab for reselect. Text tabs suppress that release. Both accept direct taps.
+
+## Scheduled appearance
+
+### `AppThemeController`
+Applies the selected System, Light or Dark mode, or resolves Scheduled from the current local time. A `LocalTimeWindow` includes the light start and excludes the dark start, including across midnight. The default light window is 07:00 to 19:00. Scheduled switches wait until readers and exports finish, then use the current clock. An explicit manual mode takes effect immediately.
