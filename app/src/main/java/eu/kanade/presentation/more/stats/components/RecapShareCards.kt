@@ -304,11 +304,15 @@ fun TempoShareCard(
             }
 
             Text(
-                text = data.peakRangeLabel ?: "NO PEAK HOUR YET",
-                fontFamily = FontFamily.Monospace,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Black,
-                color = if (data.peakRangeLabel != null) colorScheme.primary else colorScheme.onBackground,
+                text = data.peakRangeLabel?.replace(" - ", " – ") ?: "No peak hour yet",
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = FontFamily.Default,
+                    fontFeatureSettings = "tnum",
+                    letterSpacing = if (data.peakRangeLabel != null) (-0.4).sp else 0.sp,
+                ),
+                color = if (data.peakRangeLabel != null) colorScheme.onBackground else colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 softWrap = false,
             )
@@ -354,7 +358,7 @@ fun TempoShareCard(
                 }
             }
 
-            data.personaBadge?.let { badge ->
+            if (data.personaBadge != null || data.readerStyle != null) {
                 Surface(
                     shape = RoundedCornerShape(6.dp),
                     color = colorScheme.surfaceContainer,
@@ -362,38 +366,56 @@ fun TempoShareCard(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(5.dp)
-                                .clip(CircleShape)
-                                .background(colorScheme.primary),
-                        )
-                        Text(
-                            text = badge.lowercase(Locale.ENGLISH).replaceFirstChar { it.uppercase(Locale.ENGLISH) },
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = colorScheme.onSurface,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        data.personaBadge?.let { badge ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.weight(1f, fill = false),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(5.dp)
+                                        .clip(CircleShape)
+                                        .background(colorScheme.primary),
+                                )
+                                Text(
+                                    text = badge.lowercase(Locale.ENGLISH).replaceFirstChar { it.uppercase(Locale.ENGLISH) },
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = colorScheme.onSurface,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        if (data.personaBadge != null && data.readerStyle != null) {
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .height(12.dp)
+                                    .background(colorScheme.outlineVariant),
+                            )
+                        }
+                        data.readerStyle?.let { style ->
+                            Text(
+                                text = style.badgeLabel
+                                    .lowercase(Locale.ENGLISH)
+                                    .replaceFirstChar { it.uppercase(Locale.ENGLISH) },
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                        }
                     }
                 }
-            }
-
-            data.readerStyle?.let { style ->
-                Text(
-                    text = style.badgeLabel.lowercase(Locale.ENGLISH).replaceFirstChar { it.uppercase(Locale.ENGLISH) },
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
-                    color = colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
 
             if (data.peakSharePct > 0) {

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -63,22 +64,26 @@ internal fun RecapReadingTempoSlide(data: MochikuRecapData) {
     ) {
         PptxBuildIn(index = 0) {
             Text(
-                text = "and when the clock hits",
-                fontSize = 18.sp,
+                text = "Peak 3-hour window",
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
-                color = colorScheme.onBackground.copy(alpha = 0.75f),
+                color = colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
         }
 
         PptxBuildIn(index = 1) {
             Text(
-                text = peakRange ?: "NO PEAK HOUR YET",
-                fontSize = if (peakRange != null) 34.sp else 30.sp,
-                lineHeight = 40.sp,
-                fontWeight = FontWeight.Black,
-                fontFamily = if (peakRange != null) FontFamily.Monospace else FontFamily.Default,
-                color = if (peakRange != null) colorScheme.primary else colorScheme.onBackground,
+                text = peakRange?.replace(" - ", " – ") ?: "No peak hour yet",
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontSize = if (peakRange != null) 32.sp else 26.sp,
+                    lineHeight = 38.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = FontFamily.Default,
+                    fontFeatureSettings = "tnum",
+                    letterSpacing = if (peakRange != null) (-0.5).sp else 0.sp,
+                ),
+                color = if (peakRange != null) colorScheme.onBackground else colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 softWrap = false,
@@ -95,19 +100,20 @@ internal fun RecapReadingTempoSlide(data: MochikuRecapData) {
 
         if (persona != null && peakRange != null) {
             PptxBuildIn(index = 3) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = colorScheme.surfaceContainer,
+                    border = mochikuCardBorderStroke(),
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = colorScheme.surfaceContainer,
-                        border = mochikuCardBorderStroke(),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.weight(1f, fill = false),
                         ) {
                             Box(
                                 modifier = Modifier
@@ -127,19 +133,26 @@ internal fun RecapReadingTempoSlide(data: MochikuRecapData) {
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                    }
-                    data.readerStyle?.let { style ->
-                        Text(
-                            text = style.badgeLabel
-                                .lowercase(Locale.ENGLISH)
-                                .replaceFirstChar { it.uppercase(Locale.ENGLISH) },
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
-                            color = colorScheme.onBackground.copy(alpha = 0.72f),
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        data.readerStyle?.let { style ->
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .height(14.dp)
+                                    .background(colorScheme.outlineVariant),
+                            )
+                            Text(
+                                text = style.badgeLabel
+                                    .lowercase(Locale.ENGLISH)
+                                    .replaceFirstChar { it.uppercase(Locale.ENGLISH) },
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                        }
                     }
                 }
             }
@@ -153,14 +166,17 @@ internal fun RecapReadingTempoSlide(data: MochikuRecapData) {
                         RollingCounterText(
                             targetValue = peakSharePct,
                             suffix = "% of this ${data.periodNoun}'s reading happened here",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
                             fontFamily = FontFamily.Default,
                             color = colorScheme.onBackground,
                         )
                     }
+                    val subtitle = (data.readerStyle?.tagline ?: persona.tagline)
+                        .removeSuffix(".")
+                        .replace("this period", "this ${data.periodNoun}")
                     Text(
-                        text = data.readerStyle?.tagline ?: persona.tagline,
+                        text = subtitle,
                         fontSize = 13.sp,
                         color = colorScheme.onBackground.copy(alpha = 0.7f),
                         textAlign = TextAlign.Center,

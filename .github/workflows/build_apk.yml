@@ -106,12 +106,31 @@ jobs:
           tag_name: v1.15.2
           name: Mochiku v1.15.2
           body: |
-            ### Mochiku (餅ク) v1.15.2 - Updates & Error Header Layout Fix
+            ### Mochiku (餅ク) v1.15.2 - Scheduled Theme, One Last Chapter, Otaku Rank 2.0 & Reader Style
             Mochiku is an honest open-source community fork of [Komikku](https://github.com/komikku-app/komikku) (built upon Tachiyomi and Mihon).
-            
-            **What's Fixed in v1.15.2:**
-            - **Section & Error Header Wrapping**: Updated `ListGroupHeader` and `DateHeading` across Library Update Errors, Updates, and Upcoming so long headings wrap freely without pushing the count badge off-screen, with the count badge pinned cleanly top-right.
-            
+
+            **What's New in v1.15.2:**
+            - **Scheduled Theme (`Settings → Appearance → Theme`)**: Automatically switch between Light and Dark on a custom schedule (default `7:00 AM`–`7:00 PM`, overnight-safe), while deferring switches during active reading and exports so pages never flash mid-chapter. Works with existing Mochiku, Monochrome, cover-based, custom accent, and AMOLED themes.
+            - **One Last Chapter (`Settings → Reader → Reading Reminders`)**: Optional Balanced bedtime reminder (default `11:30 PM`–`6:00 AM`) with a 10-minute early capsule, `15 more minutes` snooze, one-per-night chapter-grace cap (15 min max), `Skip tonight`, late-entry prompts, auto-scroll/Webtoon pause, and memory-only incognito handling — no notification permission or forced lock.
+            - **Otaku Rank 2.0**: Separate Monthly and Annual chapter-only ladders (`Unranked`, `E`–`EX`) with no compulsory active-day streaks. Monthly `EX` is `750` chapters and Annual `EX` is `7,500` chapters (replaces the old 20+ S-Rank cap, so existing periods may display a different rank). Includes the Stats rank card, full ladder dialog, Reader ID badge, Slide 6 edition plate, and a 7th **Otaku Rank** share card.
+            - **Reader Style & 4 New Passport Stamps (`8 → 12`)**:
+              - Classifies your reading habit independently of volume rank and clock-hour tempo (`Weekend Warrior`, `Binge Sprinter`, `Daily Devotee`, `The Explorer`, `The Loyalist`, `Balanced Reader`; requires 5+ chapters in the period).
+              - Added **Steady Reader** (`15` active days in a month), **Weekend Warrior** (`4` distinct weekends), **Seasoned Otaku** (`6` distinct months), and **Story Explorer** (`20` started library series). All 8 previous stamps (including `Night Owl`) are preserved.
+              - `StampsShareCard` scales badges automatically when more than 9 stamps are earned, and `Hide my name and titles` keeps aggregate rank, style, and stamps visible while masking identity and titles.
+
+            **Visual & Share Card Polish:**
+            - **Editorial Recap & Rank Styling**: Refined `RankCrest`, `RankPeriodPill`, `OtakuRankSummaryCard`, `OtakuRankShareCard`, and Slide 6 (unboxed serif tier plate, tabular numerals, clean period header without truncation) while keeping the original Slide 6 watermark background.
+            - **Slide 4 & Tempo Share Card**: Updated heading to `Peak 3-hour window`, tightened time ranges to tabular `11:00 – 14:00`, combined persona and reading style into a single `• Persona | Style` row chip clear of the watermark, and aligned `this month` / `this year` copy with no trailing period.
+            - **Top 5 Share Card Fixes**: Single-line comma-formatted rank chip (no wrapped sparkle), `Book` fallback icon for failed cover loads plus favorite-library cover reuse, and same-title deduplication across migrated/duplicate entries while keeping raw period chapter totals unchanged.
+            - **Section & Error Header Wrapping**: Long headings in Library Update Errors, Updates, and Upcoming wrap cleanly with the count badge pinned top-right.
+
+            **Under the Hood (Architecture & Stability):**
+            - Consolidated core Mochiku flows into focused, tested modules: `SpotlightCoordinator` (with cache and enrichment fixes), `ContinueReadingSession`, `ExportSession` + `StudioScaffold`, `ReaderPassport` immutable snapshots, and shared `FrostedCapsule` / RTL-aware `SpringCapsuleSelector` (cancels stale drags on layout changes while preserving Home reselect and Continue Reading dismissal).
+
+            **Notes:**
+            - Ranks and reading styles use local recorded chapter history (`last_read` moves when a chapter is re-read, and partial visits count). No database migration is required.
+            - `versionCode` bumps from `114` (`v1.15.1`) to `115` (`v1.15.2`).
+
             ---
             ### Download Links (Choose for your phone):
             - **Universal (Recommended - Works on ALL Android devices)**: [`Mochiku-Universal.apk`](https://github.com/sky4302/mochiku/releases/latest/download/Mochiku-Universal.apk)
