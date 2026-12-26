@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.library
 
+import android.util.Log
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.source.CatalogueSource
 import eu.kanade.tachiyomi.source.model.Filter
@@ -14,6 +15,11 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import io.mockk.every
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
+import io.mockk.verify
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -23,10 +29,13 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
@@ -60,6 +69,18 @@ class SpotlightCoordinatorTest {
                 }
             }
         }
+    }
+
+    @BeforeEach
+    fun setUp() {
+        mockkStatic(Log::class)
+        every { Log.getStackTraceString(any()) } returns ""
+        every { Log.println(any(), any(), any()) } returns 0
+    }
+
+    @AfterEach
+    fun tearDown() {
+        unmockkStatic(Log::class)
     }
 
     @Test
@@ -371,6 +392,100 @@ class SpotlightCoordinatorTest {
             settingsController.state.value.mode shouldBe LibrarySpotlightMode.OFF
         }
 
+    @Test
+    fun `extension Error and internal CancellationException in spotlight fetch emit Error without hanging`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val errorSource = FakeSpotlightSource(id = 701L, name = "ErrorSource").apply {
+                throwNextPopular = NotImplementedError("TODO popular")
+            }
+            val timeoutSource = FakeSpotlightSource(id = 702L, name = "TimeoutSource").apply {
+                throwNextPopular = CancellationException("Source timed out")
+            }
+            val healthySource = FakeSpotlightSource(id = 703L, name = "HealthySource")
+            val h = createHarness(sources = listOf(errorSource, timeoutSource, healthySource))
+
+            h.coordinator.dispatch(SpotlightAction.Settings.SelectSource(701L))
+            val errorState = h.coordinator.state.value.uiState.shouldBeInstanceOf<LibrarySpotlightUiState.Error>()
+            errorState.message shouldBe "TODO popular"
+            verify { Log.println(Log.ERROR, any(), match { it.startsWith("Spotlight failed in ErrorSource") }) }
+
+            h.coordinator.dispatch(SpotlightAction.Settings.SelectSource(702L))
+            val timeoutState = h.coordinator.state.value.uiState.shouldBeInstanceOf<LibrarySpotlightUiState.Error>()
+            timeoutState.message shouldBe "Source timed out"
+
+            // Coordinator remains healthy after both extension faults
+            h.coordinator.dispatch(SpotlightAction.Settings.SelectSource(703L))
+            h.coordinator.state.value.uiState.shouldBeInstanceOf<LibrarySpotlightUiState.Ready>()
+                .data.sourceId shouldBe 703L
+        }
+
+    @Test
+    fun `optional filter, genre search, and enrichment extension faults degrade gracefully while outer cancel skips Error`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val brokenFilterSource = FakeSpotlightSource(
+                id = 801L,
+                name = "BrokenFilters",
+                filtersProvider = { throw NotImplementedError("TODO filters") },
+            )
+            val faultEnrichSource = FakeSpotlightSource(
+                id = 802L,
+                name = "FaultEnrich",
+                filtersProvider = { FilterList(TestCheckBox("Action")) },
+            ).apply {
+                throwNextSearch = NotImplementedError("TODO genre search")
+                throwNextUpdate = NotImplementedError("TODO update")
+            }
+            val gate = CompletableDeferred<Unit>()
+            val slowSource = FakeSpotlightSource(id = 803L, name = "SlowSource").apply {
+                nextPopularGate = gate
+            }
+            val fastSource = FakeSpotlightSource(id = 804L, name = "FastSource")
+            val h = createHarness(
+                sources = listOf(brokenFilterSource, faultEnrichSource, slowSource, fastSource),
+                initialFavorites = listOf(libraryEntry(1L, "Fav", listOf("Action"), readCount = 1L, totalChapters = 5L)),
+            )
+
+            // Broken getFilterList() falls back to popular picks without crashing
+            h.coordinator.dispatch(SpotlightAction.Settings.SelectSource(801L))
+            h.coordinator.state.value.uiState.shouldBeInstanceOf<LibrarySpotlightUiState.Ready>()
+                .data.shelfTitle shouldBe "Popular on BrokenFilters"
+            verify { Log.println(Log.ERROR, any(), match { it.startsWith("Failed to get the filters of BrokenFilters") }) }
+
+            // Broken genre search falls back to popular, and broken enrichment clears in-flight state without crashing
+            h.coordinator.dispatch(SpotlightAction.Settings.SelectSource(802L))
+            val readyData = h.coordinator.state.value.uiState.shouldBeInstanceOf<LibrarySpotlightUiState.Ready>().data
+            faultEnrichSource.searchCalls shouldBe 1
+            faultEnrichSource.popularCalls shouldBe 1
+            verify {
+                Log.println(Log.ERROR, any(), match { it.startsWith("Spotlight genre search failed in FaultEnrich") })
+            }
+
+            val targetManga = readyData.heroes.first { it.manga.source == faultEnrichSource.id }.manga
+            h.coordinator.dispatch(SpotlightAction.EnrichManga(targetManga))
+            faultEnrichSource.updateCalls shouldBe 1
+            h.coordinator.state.value.enrichingMangaIds.shouldBeEmpty()
+            verify {
+                Log.println(
+                    Log.ERROR,
+                    any(),
+                    match { it.startsWith("Spotlight manga enrichment failed in FaultEnrich") },
+                )
+            }
+
+            // Genuine outer cancellation (switching sources mid-fetch) must not flash an Error state
+            val observedStates = mutableListOf<LibrarySpotlightUiState>()
+            val recorder = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                h.coordinator.state.collect { observedStates += it.uiState }
+            }
+            h.coordinator.dispatch(SpotlightAction.Settings.SelectSource(803L))
+            h.coordinator.state.value.uiState.shouldBeInstanceOf<LibrarySpotlightUiState.Loading>()
+            h.coordinator.dispatch(SpotlightAction.Settings.SelectSource(804L))
+            h.coordinator.state.value.uiState.shouldBeInstanceOf<LibrarySpotlightUiState.Ready>()
+                .data.sourceId shouldBe 804L
+            observedStates.filterIsInstance<LibrarySpotlightUiState.Error>().shouldBeEmpty()
+            recorder.cancel()
+        }
+
     private fun TestScope.createHarness(
         sources: List<FakeSpotlightSource> = emptyList(),
         initialFavorites: List<LibraryManga> = emptyList(),
@@ -560,6 +675,8 @@ class SpotlightCoordinatorTest {
         var updateCalls = 0
         var nextPopularGate: CompletableDeferred<Unit>? = null
         var throwNextPopular: Throwable? = null
+        var throwNextSearch: Throwable? = null
+        var throwNextUpdate: Throwable? = null
         var enrichGate: CompletableDeferred<Unit>? = null
         var enrichedGenres: String? = null
         var enrichedDescription: String? = null
@@ -584,6 +701,9 @@ class SpotlightCoordinatorTest {
 
         override suspend fun getSearchManga(page: Int, query: String, filters: FilterList): MangasPage {
             searchCalls++
+            val error = throwNextSearch
+            throwNextSearch = null
+            if (error != null) throw error
             return MangasPage(fakePage("Search", searchResultCount), hasNextPage = false)
         }
 
@@ -595,6 +715,9 @@ class SpotlightCoordinatorTest {
         ): SMangaUpdate {
             updateCalls++
             enrichGate?.await()
+            val error = throwNextUpdate
+            throwNextUpdate = null
+            if (error != null) throw error
             val updated = SManga.create().apply {
                 url = manga.url
                 title = manga.title

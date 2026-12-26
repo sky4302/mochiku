@@ -6,20 +6,23 @@ import eu.kanade.domain.manga.model.copyFrom
 import eu.kanade.domain.manga.model.toSManga
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.source.CatalogueSource
+import eu.kanade.tachiyomi.source.getFilterListOrEmpty
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.SManga
+import exh.log.xLogE
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableSet
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -531,9 +534,17 @@ internal class SpotlightCoordinator(
                                 }
                                 extensionSlotFlow.value = SpotlightSlotMeta(resolvedSourceId = activeOption.id) to
                                     LibrarySpotlightUiState.Ready(data)
-                            } catch (e: CancellationException) {
-                                throw e
                             } catch (e: Throwable) {
+                                // Propagate only genuine outer cancellation (query switch / scope disposal).
+                                // Extension-thrown CancellationException (e.g. its internal timeout) or Error
+                                // must transition to Error instead of hanging in Loading or crashing the app.
+                                currentCoroutineContext().ensureActive()
+                                if (e is Error) {
+                                    xLogE(
+                                        "Spotlight failed in ${activeOption.name} (${catalogueSource.lang}, ${activeOption.id})",
+                                        e,
+                                    )
+                                }
                                 if (forceRefresh) {
                                     lastConsumedRefreshToken = input.refreshToken
                                 }
@@ -577,14 +588,14 @@ internal class SpotlightCoordinator(
         inFlightEnrichIds.update { (it + manga.id).toImmutableSet() }
         scope.launch(ioDispatcher) {
             try {
-                val updated = runCatching {
+                val updated = runExtensionCatching(source, "manga enrichment") {
                     source.getMangaUpdate(
                         manga = manga.toSManga(),
                         chapters = emptyList(),
                         fetchDetails = true,
                         fetchChapters = false,
                     ).manga
-                }.getOrNull() ?: return@launch
+                } ?: return@launch
 
                 val enriched = manga.copyFrom(updated)
                 feedCache.updateItem(source.id, enriched)
@@ -643,11 +654,13 @@ internal class SpotlightCoordinator(
         val rawMangas = if (query.usesLatest) {
             source.getLatestUpdates(1).mangas
         } else {
-            val filters = runCatching { source.getFilterList() }.getOrDefault(FilterList())
+            val filters = source.getFilterListOrEmpty()
             matchedGenre = applyTasteGenreFilter(filters, query.effectiveGenres)
 
             val genreResults = if (matchedGenre != null) {
-                runCatching { source.getSearchManga(1, "", filters).mangas }.getOrNull().orEmpty()
+                runExtensionCatching(source, "genre search") {
+                    source.getSearchManga(1, "", filters).mangas
+                }.orEmpty()
             } else {
                 emptyList()
             }
@@ -717,6 +730,24 @@ internal class SpotlightCoordinator(
             isTasteMatched = matchedGenre != null,
             fetchedAtMs = nowMs,
         )
+    }
+
+    /**
+     * Runs an optional extension [block], propagating genuine coroutine cancellation while logging any
+     * extension [Error] before returning `null` so a faulty extension degrades instead of crashing.
+     */
+    private suspend fun <T> runExtensionCatching(
+        source: CatalogueSource,
+        action: String,
+        block: suspend () -> T,
+    ): T? = try {
+        block()
+    } catch (e: Throwable) {
+        currentCoroutineContext().ensureActive()
+        if (e is Error) {
+            xLogE("Spotlight $action failed in ${source.name} (${source.lang}, ${source.id})", e)
+        }
+        null
     }
 
     private fun LibrarySpotlightUiState.projectEnrichmentsAndFavorites(
