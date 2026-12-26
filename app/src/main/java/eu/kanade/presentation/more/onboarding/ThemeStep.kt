@@ -2,11 +2,8 @@ package eu.kanade.presentation.more.onboarding
 
 // KMK -->
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.more.settings.widget.AppThemeModePreferenceWidget
 import eu.kanade.presentation.more.settings.widget.AppThemePreferenceWidget
@@ -32,9 +29,7 @@ internal class ThemeStep : OnboardingStep {
         val amoledPref = uiPreferences.themeDarkAmoled()
         val amoled by amoledPref.collectAsState()
 
-        // KMK -->
-        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-            // KMK <--
+        Column {
             AppThemeModePreferenceWidget(
                 value = themeMode,
                 // KMK -->

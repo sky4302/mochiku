@@ -32,6 +32,15 @@ import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.util.secondaryItemAlpha
 
+// KMK -->
+/**
+ * Displays a scrollable header and [content] body above a pinned bottom action bar.
+ *
+ * Because [content] is placed inside a `Column` with `Modifier.verticalScroll`, [content] is
+ * measured with unbounded height (`Constraints.Infinity`) and must not attach
+ * `Modifier.verticalScroll` or vertically scrollable lazy containers.
+ */
+// KMK <--
 @Composable
 fun InfoScreen(
     icon: ImageVector,
